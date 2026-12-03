@@ -16,6 +16,7 @@
   .\demo.ps1 catalogo <producto> <precio> Cambia un precio en La Paz y muestra la replicacion
   .\demo.ps1 mas-ventas <nodo> <cantidad> Carga MAS ventas de prueba en un nodo (escalabilidad)
   .\demo.ps1 reiniciar                    BORRA todo y vuelve a crear el sistema desde cero
+  .\demo.ps1 presentacion [paso]          MODO GUIADO: explica cada paso, lo ejecuta y dice que debe aparecer
 
   Nodos: lapaz, santacruz, cochabamba, tarija, oruro, beni
 #>
@@ -31,6 +32,16 @@ Set-Location $PSScriptRoot
 # Docker Desktop instalado "por usuario" puede no estar en el PATH
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     $env:Path += ";$env:LOCALAPPDATA\Programs\DockerDesktop\resources\bin;C:\Program Files\Docker\Docker\resources\bin"
+}
+
+# Aviso claro si Docker Desktop esta cerrado
+if ($Comando -notin @("ayuda", "help") -and -not $env:DEMO_DOCKER_OK) {
+    docker info *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "Docker Desktop no esta encendido. Abrelo, espera a que diga 'Engine running' y vuelve a intentar." -ForegroundColor Red
+        exit 1
+    }
+    $env:DEMO_DOCKER_OK = "1"   # evita repetir la verificacion en las llamadas internas
 }
 
 $NODOS = [ordered]@{
@@ -85,7 +96,9 @@ switch ($Comando.ToLower()) {
 
     "sql" {
         $c = Get-Contenedor $Args2[0]
-        Invoke-Sql $c ($Args2[1..($Args2.Count - 1)] -join " ")
+        $q = ($Args2[1..($Args2.Count - 1)] -join " ")
+        Write-Host "[$c] SQL> $q" -ForegroundColor DarkGray
+        Invoke-Sql $c $q
     }
 
     "cortar" {
@@ -181,6 +194,187 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
         Invoke-Sql "nodo1_lapaz" "SELECT * FROM estado_replicacion;"
     }
 
+    "presentacion" {
+        # Modo guiado: cada paso muestra QUE HACE, el COMANDO, lo ejecuta y dice QUE DEBE APARECER.
+        # Los numeros de paso coinciden con docs/PASO_A_PASO.md
+        $D = $PSCommandPath
+        $pasos = @(
+            @{ N = "2"; P = "A - INFRAESTRUCTURA"; T = "Ver los 6 servidores"
+               Q = "Lista los contenedores de Docker. Cada contenedor es un servidor PostgreSQL independiente: un nodo por region, como el servidor de cada sucursal."
+               C = "docker compose ps"; R = { docker compose ps }
+               V = "6 filas (nodo1_lapaz ... nodo6_beni) con estado 'Up (healthy)'." },
+            @{ N = "3"; P = "A - INFRAESTRUCTURA"; T = "Ver que todos responden"
+               Q = "La Paz se conecta a los 6 nodos y cuenta cuantas ventas guarda cada uno."
+               C = ".\demo.ps1 estado"; R = { & $D estado }
+               V = "Los 6 nodos EN LINEA. Entre todos suman 50.000 ventas." },
+            @{ N = "4"; P = "B - FRAGMENTACION HORIZONTAL"; T = "Santa Cruz solo tiene sus ventas"
+               Q = "Entra al servidor de Santa Cruz y cuenta sus ventas agrupadas por departamento."
+               C = ".\demo.ps1 sql santacruz `"SELECT departamento_id, count(*) FROM ventas GROUP BY 1;`""
+               R = { & $D sql santacruz "SELECT departamento_id, count(*) FROM ventas GROUP BY 1;" }
+               V = "Solo aparece SC. Cada nodo guarda solo las filas de su departamento (fragmento FV2)." },
+            @{ N = "4b"; P = "B - FRAGMENTACION HORIZONTAL"; T = "Tarija tiene Tarija y Chuquisaca"
+               Q = "Lo mismo en el servidor de Tarija, que es el sub-nodo Sur."
+               C = ".\demo.ps1 sql tarija `"SELECT departamento_id, count(*) FROM ventas GROUP BY 1;`""
+               R = { & $D sql tarija "SELECT departamento_id, count(*) FROM ventas GROUP BY 1;" }
+               V = "Aparecen TJ y CH (fragmento FV4)." },
+            @{ N = "5"; P = "B - FRAGMENTACION HORIZONTAL"; T = "El sistema no deja romper la fragmentacion"
+               Q = "Intenta guardar una venta de LA PAZ ('LP') en el servidor de SANTA CRUZ."
+               C = ".\demo.ps1 sql santacruz `"INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);`""
+               R = { & $D sql santacruz "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);" }
+               V = "ERROR ... chk_fragmento_ventas. ES CORRECTO: la regla CHECK impide guardar datos en el nodo equivocado." },
+            @{ N = "6"; P = "B - FRAGMENTACION VERTICAL"; T = "Beni tiene los datos publicos del cliente"
+               Q = "Muestra 3 clientes guardados en Beni."
+               C = ".\demo.ps1 sql beni `"SELECT * FROM clientes_datos_generales LIMIT 3;`""
+               R = { & $D sql beni "SELECT * FROM clientes_datos_generales LIMIT 3;" }
+               V = "NIT, nombre, telefono y direccion. NO hay datos de credito (fragmento FC1)." },
+            @{ N = "6b"; P = "B - FRAGMENTACION VERTICAL"; T = "Beni NO tiene datos financieros"
+               Q = "Busca la tabla de datos de credito en Beni."
+               C = ".\demo.ps1 sql beni `"SELECT * FROM clientes_financiero;`""
+               R = { & $D sql beni "SELECT * FROM clientes_financiero;" }
+               V = "ERROR: relation 'clientes_financiero' does not exist. ES CORRECTO: esos datos estan SOLO en La Paz (fragmento FC2)." },
+            @{ N = "6c"; P = "B - FRAGMENTACION VERTICAL"; T = "La Paz reconstruye el cliente completo"
+               Q = "Desde La Paz une los datos generales (que vienen de Beni) con los financieros (de La Paz): CLIENTES = FC1 JOIN FC2."
+               C = ".\demo.ps1 sql lapaz `"SELECT * FROM clientes_completos WHERE departamento_id='PA' LIMIT 3;`""
+               R = { & $D sql lapaz "SELECT * FROM clientes_completos WHERE departamento_id='PA' LIMIT 3;" }
+               V = "Clientes de Pando con TODAS las columnas, incluido limite de credito y riesgo." },
+            @{ N = "7"; P = "C - REPLICACION"; T = "El catalogo esta copiado en todos los nodos"
+               Q = "Cuenta los productos que tiene guardados el servidor de Oruro."
+               C = ".\demo.ps1 sql oruro `"SELECT count(*) FROM productos_catalogo;`""
+               R = { & $D sql oruro "SELECT count(*) FROM productos_catalogo;" }
+               V = "200: Oruro tiene su propia copia completa del catalogo (replicacion total)." },
+            @{ N = "8"; P = "C - REPLICACION"; T = "La copia no se puede modificar"
+               Q = "Intenta cambiar un precio en la copia de Beni."
+               C = ".\demo.ps1 sql beni `"UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;`""
+               R = { & $D sql beni "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;" }
+               V = "ERROR: El catalogo es una REPLICA de solo lectura. ES CORRECTO: solo La Paz cambia precios (Copia Primaria + trigger)." },
+            @{ N = "9"; P = "C - REPLICACION"; T = "Estado de la replicacion"
+               Q = "La Paz muestra a que nodos les envia el catalogo y si estan al dia."
+               C = ".\demo.ps1 sql lapaz `"SELECT * FROM estado_replicacion;`""
+               R = { & $D sql lapaz "SELECT * FROM estado_replicacion;" }
+               V = "5 nodos en 'streaming' con bytes_pendientes = 0 (todos actualizados)." },
+            @{ N = "11"; P = "D - TRANSPARENCIA"; T = "La consulta del enunciado"
+               Q = "Cuenta las ventas de TODO el pais con una sola consulta, sin saber en que servidor esta cada una."
+               C = ".\demo.ps1 sql lapaz `"SELECT count(*) FROM ventas_nacionales;`""
+               R = { & $D sql lapaz "SELECT count(*) FROM ventas_nacionales;" }
+               V = "50000. Una sola consulta junto los datos de 6 servidores (VENTAS = FV1 U ... U FV6)." },
+            @{ N = "11b"; P = "D - TRANSPARENCIA"; T = "Ventas y monto por departamento"
+               Q = "Total de ventas y monto en Bs de cada departamento, con datos de los 6 servidores."
+               C = ".\demo.ps1 sql lapaz `"SELECT departamento_id, count(*) AS ventas, sum(total_bs) AS total FROM ventas_nacionales GROUP BY 1 ORDER BY 1;`""
+               R = { & $D sql lapaz "SELECT departamento_id, count(*) AS ventas, sum(total_bs) AS total FROM ventas_nacionales GROUP BY 1 ORDER BY 1;" }
+               V = "9 filas, una por departamento." },
+            @{ N = "12"; P = "D - OPTIMIZACION (diapositivas 29-32)"; T = "Solo se consulta el nodo necesario"
+               Q = "EXPLAIN no ejecuta la consulta: muestra COMO la resolveria PostgreSQL. Pedimos ventas de Santa Cruz mayores a 3500 Bs."
+               C = ".\demo.ps1 sql lapaz `"EXPLAIN (VERBOSE, COSTS OFF) SELECT id_venta, total_bs FROM ventas_nacionales WHERE departamento_id='SC' AND total_bs > 3500;`""
+               R = { & $D sql lapaz "EXPLAIN (VERBOSE, COSTS OFF) SELECT id_venta, total_bs FROM ventas_nacionales WHERE departamento_id='SC' AND total_bs > 3500;" }
+               V = "Solo 'Foreign Scan on nodo2.ventas' (descarta los otros 5 nodos) y 'Remote SQL: ... WHERE ...' (el filtro se hace DENTRO de Santa Cruz: push-down)." },
+            @{ N = "13"; P = "D - CONSULTA DISTRIBUIDA"; T = "JOIN entre dos nodos"
+               Q = "Une ventas de TARIJA con datos de credito de LA PAZ: clientes con credito suspendido o bloqueado."
+               C = ".\demo.ps1 sql lapaz `"SELECT * FROM ventas_tarija_con_credito WHERE estado_credito <> 'ACTIVO' LIMIT 5;`""
+               R = { & $D sql lapaz "SELECT * FROM ventas_tarija_con_credito WHERE estado_credito <> 'ACTIVO' LIMIT 5;" }
+               V = "Ventas con id_venta que empieza en 4 (Tarija) junto a su estado_credito (La Paz)." },
+            @{ N = "15"; P = "E - CAIDA DE NODO"; T = "Cortar la red de Beni"
+               Q = "Desconecta Beni de la red. Sigue ENCENDIDO pero aislado del pais, como si se cortara su internet."
+               C = ".\demo.ps1 cortar beni"; R = { & $D cortar beni }
+               V = "'Red cortada: nodo6_beni esta aislado...'" },
+            @{ N = "16"; P = "E - CAIDA DE NODO"; T = "Estado con Beni caido"
+               Q = "La Paz intenta contactar a los 6 nodos."
+               C = ".\demo.ps1 estado"; R = { & $D estado }
+               V = "Beni SIN CONEXION; los otros 5 siguen EN LINEA." },
+            @{ N = "17"; P = "E - AUTONOMIA LOCAL"; T = "Los demas siguen vendiendo"
+               Q = "Registra una venta nueva en Santa Cruz: elige cliente y producto, descuenta inventario y guarda la venta."
+               C = ".\demo.ps1 venta santacruz"; R = { & $D venta santacruz }
+               V = "Un id_venta_nueva y el contador de ventas subio en 1." },
+            @{ N = "18"; P = "E - AUTONOMIA LOCAL"; T = "Beni sigue vendiendo, AISLADO"
+               Q = "Registra una venta en Beni, que no tiene red. Usa solo sus datos locales."
+               C = ".\demo.ps1 venta beni"; R = { & $D venta beni }
+               V = "La venta se guarda igual: AUTONOMIA LOCAL." },
+            @{ N = "19"; P = "E - TOLERANCIA A FALLOS"; T = "Reporte nacional con un nodo caido"
+               Q = "Cuenta las ventas del pais usando solo los nodos que responden."
+               C = ".\demo.ps1 sql lapaz `"SELECT count(*) FROM ventas_nacionales_disponibles();`""
+               R = { & $D sql lapaz "SELECT count(*) FROM ventas_nacionales_disponibles();" }
+               V = "Aviso 'Nodo 6 - Beni no disponible' y el total de los otros 5 nodos. (Beni sigue desconectado para el paso 20.)" },
+            @{ N = "20"; P = "F - CONSISTENCIA EVENTUAL"; T = "Cambiar un precio con Beni desconectado"
+               Q = "Cambia el precio del producto 10 a Bs 99.90 en La Paz y revisa el precio en los 6 nodos, 3 veces."
+               C = ".\demo.ps1 catalogo 10 99.90"; R = { & $D catalogo 10 99.90 }
+               V = "5 nodos en VERDE con 99.90; Beni en AMARILLO con el precio viejo, porque esta aislado." },
+            @{ N = "21"; P = "F - CONSISTENCIA EVENTUAL"; T = "Reconectar Beni"
+               Q = "Devuelve Beni a la red."
+               C = ".\demo.ps1 reconectar beni"; R = { & $D reconectar beni }
+               V = "'Red restaurada'." },
+            @{ N = "22"; P = "F - CONSISTENCIA EVENTUAL"; T = "Beni se pone al dia solo"
+               Q = "Espera 10 segundos y consulta el precio del producto 10 en Beni."
+               C = ".\demo.ps1 sql beni `"SELECT id_producto, nombre, precio_unitario FROM productos_catalogo WHERE id_producto = 10;`""
+               R = { Write-Host "Esperando 10 segundos a que Beni reciba los cambios pendientes..." -ForegroundColor DarkGray; Start-Sleep -Seconds 10
+                     & $D sql beni "SELECT id_producto, nombre, precio_unitario FROM productos_catalogo WHERE id_producto = 10;" }
+               V = "99.90: Beni recibio automaticamente el cambio que le faltaba. (Si sale 5.00, repite el paso.)" },
+            @{ N = "23"; P = "F - CONSISTENCIA EVENTUAL"; T = "Devolver el precio original"
+               Q = "Restaura el precio a Bs 5.00 en todo el pais."
+               C = ".\demo.ps1 catalogo 10 5.00"; R = { & $D catalogo 10 5.00 }
+               V = "Los 6 nodos en verde con 5.00." },
+            @{ N = "24"; P = "G - TRANSACCIONES (2PC)"; T = "Stock antes del traspaso"
+               Q = "Muestra cuantas unidades del producto 10 hay en el almacen de cada departamento."
+               C = ".\demo.ps1 stock 10"; R = { & $D stock 10 }
+               V = "9 filas. ANOTA los numeros de SC y BE." },
+            @{ N = "25"; P = "G - TRANSACCIONES (2PC)"; T = "Traspaso normal Santa Cruz -> Beni"
+               Q = "Mueve 5 unidades del producto 10 de SC a BE con Compromiso en Dos Fases. (origen destino producto cantidad)"
+               C = ".\demo.ps1 traspaso SC BE 10 5"; R = { & $D traspaso SC BE 10 5 }
+               V = "FASE 1: los dos votan SI. FASE 2: COMMIT PREPARED en los dos. TRASPASO COMPLETADO: SC bajo 5 y BE subio 5." },
+            @{ N = "26"; P = "G - TRANSACCIONES (2PC)"; T = "Beni se cae a mitad del traspaso (PRUEBA CLAVE)"
+               Q = "Empieza un traspaso de 25 unidades SC -> BE y, a mitad del proceso, CORTA la red de Beni. Al final reconecta Beni."
+               C = ".\demo.ps1 caida-traspaso"; R = { & $D caida-traspaso }
+               V = "Santa Cruz vota SI, Beni no responde [X], 'ROLLBACK PREPARED ejecutado en Nodo 2 - Santa Cruz' y TRASPASO ABORTADO: el stock de SC no cambio." },
+            @{ N = "27"; P = "H - CONCURRENCIA"; T = "Stock antes de la prueba de concurrencia"
+               Q = "Stock del producto 30 en cada departamento."
+               C = ".\demo.ps1 stock 30"; R = { & $D stock 30 }
+               V = "ANOTA los numeros de SC, BE y CB." },
+            @{ N = "27b"; P = "H - CONCURRENCIA"; T = "Dos traspasos del MISMO producto a la vez"
+               Q = "Traspaso 1 (SC -> BE, 10 u.) bloquea la fila del producto 30 durante 10 s. Mientras tanto, el traspaso 2 (SC -> CB, 10 u.) intenta sacar el mismo producto."
+               C = ".\demo.ps1 traspaso SC BE 30 10 10   +   .\demo.ps1 traspaso SC CB 30 10  (al mismo tiempo)"
+               R = {
+                   $j = Start-Job -ScriptBlock {
+                       param($dir, $path)
+                       Set-Location $dir; $env:Path = $path; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+                       docker compose --progress quiet run --rm -T coordinador traspaso --origen SC --destino BE --producto 30 --cantidad 10 --pausa 10 2>&1
+                   } -ArgumentList $PSScriptRoot, $env:Path
+                   Write-Host ">>> Traspaso 1 (SC -> BE) iniciado: bloquea la fila del producto 30..." -ForegroundColor Yellow
+                   Start-Sleep -Seconds 4
+                   Write-Host ">>> Traspaso 2 (SC -> CB) del MISMO producto: tiene que ESPERAR" -ForegroundColor Yellow
+                   docker compose --progress quiet run --rm coordinador traspaso --origen SC --destino CB --producto 30 --cantidad 10
+                   Write-Host "`n>>> Salida del traspaso 1:" -ForegroundColor Yellow
+                   Receive-Job $j -Wait -AutoRemoveJob }
+               V = "El traspaso 2 espera a que termine el 1 y luego continua. Los dos terminan en COMPLETADO. En el traspaso 2 el stock inicial de SC ya refleja el traspaso 1." },
+            @{ N = "28"; P = "H - CONCURRENCIA"; T = "Comprobar que las cuentas cuadran"
+               Q = "Stock final del producto 30."
+               C = ".\demo.ps1 stock 30"; R = { & $D stock 30 }
+               V = "SC bajo exactamente 20 (10 + 10), BE subio 10 y CB subio 10." }
+        )
+        $desde = if ($Args2.Count -ge 1) { $Args2[0] } else { $null }
+        $activo = -not $desde
+        foreach ($p in $pasos) {
+            if (-not $activo) { if ($p.N -eq $desde) { $activo = $true } else { continue } }
+            Clear-Host
+            Write-Host "=====================================================================" -ForegroundColor DarkCyan
+            Write-Host " PARTE $($p.P)" -ForegroundColor DarkCyan
+            Write-Host " PASO $($p.N): $($p.T)" -ForegroundColor Cyan
+            Write-Host "=====================================================================" -ForegroundColor DarkCyan
+            Write-Host "`nQUE HACE:" -ForegroundColor Yellow
+            Write-Host "  $($p.Q)"
+            Write-Host "`nCOMANDO:" -ForegroundColor Yellow
+            Write-Host "  PS> $($p.C)" -ForegroundColor White
+            Write-Host ""
+            $r = Read-Host "[Enter] ejecutar   [s] saltar   [q] salir"
+            if ($r -eq "q") { break }
+            if ($r -eq "s") { continue }
+            Write-Host ("-" * 69) -ForegroundColor DarkGray
+            & $p.R
+            Write-Host ("-" * 69) -ForegroundColor DarkGray
+            Write-Host "DEBE APARECER:" -ForegroundColor Green
+            Write-Host "  $($p.V)" -ForegroundColor Green
+            Read-Host "`n[Enter] siguiente paso" | Out-Null
+        }
+        Write-Host "`nFin de la presentacion. Para continuar desde un paso: .\demo.ps1 presentacion <numero>" -ForegroundColor Cyan
+    }
+
     "reiniciar" {
         Write-Host "Esto BORRA todos los datos y recrea el sistema. Continuar? (s/n)" -ForegroundColor Yellow
         if ((Read-Host) -ne "s") { exit 0 }
@@ -189,6 +383,6 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
     }
 
     default {
-        Get-Content $PSCommandPath -TotalCount 20 | Select-Object -Skip 1 | ForEach-Object { Write-Host $_ }
+        Get-Content $PSCommandPath -TotalCount 21 | Select-Object -Skip 1 | ForEach-Object { Write-Host $_ }
     }
 }

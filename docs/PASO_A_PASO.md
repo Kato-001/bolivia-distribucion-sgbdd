@@ -6,6 +6,67 @@ Si necesitas más detalle de un paso, la guía completa es [GUIA_PRUEBAS.md](GUI
 
 > Escribe **un comando a la vez**. Antes de cada paso puedes escribir `cls` para limpiar la pantalla.
 
+## ⭐ Modo presentación (recomendado): las explicaciones aparecen en la terminal
+
+En vez de copiar los comandos uno por uno, ejecuta:
+```powershell
+.\demo.ps1 presentacion
+```
+El script recorre los pasos de esta guía (del 2 al 28) y en cada uno muestra **en la terminal**:
+
+```
+=====================================================================
+ PARTE B - FRAGMENTACION HORIZONTAL
+ PASO 5: El sistema no deja romper la fragmentacion
+=====================================================================
+
+QUE HACE:
+  Intenta guardar una venta de LA PAZ ('LP') en el servidor de SANTA CRUZ.
+
+COMANDO:
+  PS> .\demo.ps1 sql santacruz "INSERT INTO ventas ... VALUES ('LP',20000001,1);"
+
+[Enter] ejecutar   [s] saltar   [q] salir
+---------------------------------------------------------------------
+(aquí aparece el resultado)
+---------------------------------------------------------------------
+DEBE APARECER:
+  ERROR ... chk_fragmento_ventas. ES CORRECTO: la regla CHECK impide ...
+```
+
+| Tecla | Qué hace |
+|---|---|
+| **Enter** | Ejecuta el paso |
+| **s** + Enter | Salta el paso |
+| **q** + Enter | Sale de la presentación |
+
+**Empezar desde un paso concreto** (por ejemplo, si se cortó la presentación):
+```powershell
+.\demo.ps1 presentacion 15
+```
+Los números coinciden con esta guía. Los sub-pasos se escriben así: `4b`, `6b`, `6c`, `11b`, `27b`.
+
+> Los pasos 10 y 14 (abrir y cerrar la consola `psql`) no están en el modo presentación, porque ahí las consultas se ejecutan directamente. Los pasos opcionales 29 y 30 se hacen a mano.
+
+## Escribir comentarios a mano en la terminal
+
+Si prefieres escribir los comandos tú mismo, puedes poner **comentarios** para que el ingeniero vea qué estás probando. Un comentario **no se ejecuta**, solo se muestra.
+
+**En PowerShell** se usa `#`:
+```powershell
+# PASO 5: intento guardar una venta de La Paz en Santa Cruz (debe dar error)
+.\demo.ps1 sql santacruz "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);"
+```
+
+**Dentro de la consola SQL** (`bolivia=#`) se usa `--`:
+```sql
+-- Ventas de todo el pais, sin saber en que servidor esta cada una
+SELECT count(*) FROM ventas_nacionales;
+```
+
+Además, el comando `sql` muestra en gris la consulta que ejecuta, por ejemplo:
+`[nodo2_santacruz] SQL> SELECT departamento_id, count(*) FROM ventas GROUP BY 1;`
+
 ---
 
 ## PREPARACIÓN (el día anterior)
