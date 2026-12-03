@@ -11,6 +11,7 @@ Esta guía es para cualquier integrante del equipo que **nunca usó Docker**. Si
 1. Aprieta la tecla **Windows**, escribe `powershell`, haz **clic derecho → Ejecutar como administrador** y acepta el aviso.
 2. Escribe y presiona Enter:
    ```powershell
+   # Instalar WSL 2, el 'Linux' que usa Docker (como administrador)
    wsl --install
    ```
 3. Cuando termine, **reinicia la PC** (es obligatorio).
@@ -28,7 +29,9 @@ Esta guía es para cualquier integrante del equipo que **nunca usó Docker**. Si
 
 Comprueba que funciona. Abre una PowerShell **nueva** (normal, no como administrador):
 ```powershell
+# Comprobar que Docker está instalado
 docker --version
+# Comprobar que Docker Compose está instalado
 docker compose version
 ```
 Si los dos comandos muestran una versión, Docker está listo.
@@ -38,14 +41,18 @@ Si los dos comandos muestran una versión, Docker está listo.
 1. Si no tienes Git, instálalo desde <https://git-scm.com/download/win> con las opciones por defecto.
 2. En PowerShell, ve a la carpeta donde quieras guardar el proyecto (por ejemplo, el Escritorio) y clónalo:
    ```powershell
+   # Ir a la carpeta del Escritorio
    cd $HOME\Desktop
+   # Descargar el proyecto desde GitHub
    git clone https://github.com/Kato-001/bolivia-distribucion-sgbdd.git
+   # Entrar a la carpeta del proyecto
    cd bolivia-distribucion-sgbdd
    ```
 
 ## Paso 4 — Permitir los scripts de PowerShell (solo una vez)
 
 ```powershell
+# Permitir ejecutar scripts de PowerShell (solo una vez)
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 Responde **S** si te lo pide.
@@ -54,6 +61,7 @@ Responde **S** si te lo pide.
 
 Con **Docker Desktop abierto** y dentro de la carpeta del proyecto:
 ```powershell
+# Encender los 6 nodos y configurar todo (la primera vez carga los 50.000 datos)
 .\demo.ps1 iniciar
 ```
 
@@ -88,6 +96,67 @@ SISTEMA DISTRIBUIDO LISTO.
 | Apagar los nodos (los datos se conservan) | `docker compose stop` |
 | Empezar de cero (borra los datos) | `.\demo.ps1 reiniciar` |
 | Entrar a la consola SQL de un nodo | `.\demo.ps1 psql lapaz` (o `santacruz`, `cochabamba`, `tarija`, `oruro`, `beni`) |
+
+## Comandos de Docker (con comentarios)
+
+Puedes copiar el bloque completo a PowerShell. Las líneas que empiezan con `#` son **comentarios**: no se ejecutan, solo explican qué hace el comando de abajo. Ejecuta los comandos **dentro de la carpeta del proyecto**.
+
+```powershell
+# ---------------- Encender y apagar ----------------
+# Encender los 6 nodos (los datos se conservan)
+docker compose start
+# Apagar los 6 nodos (los datos se conservan)
+docker compose stop
+# Reiniciar los 6 nodos (por si alguno quedó "colgado"; los datos se conservan)
+docker compose restart
+# Crear y encender todos los contenedores (si no existen, los crea)
+docker compose up -d
+
+# ---------------- Revisar ----------------
+# Listar los 6 contenedores (servidores) y su estado: debe decir "Up (healthy)"
+docker compose ps
+# Ver todos los contenedores, incluso los apagados
+docker ps -a
+# Ver el registro de la configuración inicial (replicación, datos, vistas)
+docker logs configurador
+# Ver los últimos mensajes de un nodo (por ejemplo, Beni)
+docker logs --tail 20 nodo6_beni
+# Ver cuánta memoria y CPU usa cada nodo (Ctrl + C para salir)
+docker stats
+
+# ---------------- Red (simular caídas) ----------------
+# Desconectar Beni de la red: sigue encendido pero aislado (lo mismo que .\demo.ps1 cortar beni)
+docker network disconnect bolivia_red nodo6_beni
+# Volver a conectar Beni a la red (lo mismo que .\demo.ps1 reconectar beni)
+docker network connect bolivia_red nodo6_beni
+
+# ---------------- Entrar a un nodo ----------------
+# Abrir la consola SQL de La Paz directamente con Docker (lo mismo que .\demo.ps1 psql lapaz; salir con \q)
+docker exec -it nodo1_lapaz psql -U postgres -d bolivia
+
+# ---------------- Borrar (CUIDADO) ----------------
+# Apagar y quitar los contenedores (los datos se conservan en los volúmenes)
+docker compose down
+# BORRAR los contenedores y TODOS los datos (lo que hace .\demo.ps1 reiniciar)
+docker compose down -v
+```
+
+### Comandos para resolver problemas
+
+```powershell
+# Comprobar que Docker está instalado
+docker --version
+# Comprobar que Docker Desktop está encendido (si da error, abre Docker Desktop)
+docker info
+# Si un nodo quedó desconectado de la red, reconectarlo
+.\demo.ps1 reconectar beni
+# Si los nodos no responden, reiniciarlos (los datos se conservan)
+docker compose restart
+# Ver qué falló en la carga inicial de datos
+docker logs configurador
+# Si nada funciona: borrar todo y crear el sistema de nuevo (pide confirmar con s)
+.\demo.ps1 reiniciar
+```
 
 ## Conectarse con una interfaz gráfica (opcional)
 

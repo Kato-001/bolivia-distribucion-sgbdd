@@ -27,8 +27,11 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 
 **Inicio rápido** (si ya tienes Docker Desktop abierto):
 ```powershell
+# Descargar el proyecto desde GitHub
 git clone https://github.com/Kato-001/bolivia-distribucion-sgbdd.git
+# Entrar a la carpeta del proyecto
 cd bolivia-distribucion-sgbdd
+# Encender los 6 nodos y configurar todo (la primera vez carga los 50.000 datos)
 .\demo.ps1 iniciar
 ```
 
@@ -40,6 +43,7 @@ cd bolivia-distribucion-sgbdd
 - **Docker Desktop** abierto, con el mensaje *Engine running*.
 - La primera vez, permitir scripts de PowerShell (solo una vez):
   ```powershell
+  # Permitir ejecutar scripts de PowerShell (solo una vez)
   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
   ```
 
@@ -48,6 +52,7 @@ cd bolivia-distribucion-sgbdd
 Abre PowerShell **en la carpeta del proyecto** y ejecuta:
 
 ```powershell
+# Encender los 6 nodos y configurar todo (la primera vez carga los 50.000 datos)
 .\demo.ps1 iniciar
 ```
 
@@ -77,17 +82,20 @@ Para usar una interfaz gráfica, conecta **DBeaver** o **pgAdmin** a `localhost`
 
 ### Paso 1 — Los 6 nodos funcionando
 ```powershell
+# Ver si los 6 nodos están en línea y cuántas ventas tiene cada uno
 .\demo.ps1 estado
 ```
 Muestra los contenedores y las ventas de cada nodo, consultadas desde La Paz.
 
 ### Paso 2 — Transparencia de localización
 ```powershell
+# Abrir la consola SQL del nodo La Paz (para salir: \q)
 .\demo.ps1 psql lapaz
 ```
 ```sql
 SELECT * FROM ventas_nacionales LIMIT 10;               -- el analista no sabe dónde están los datos
 SELECT count(*) FROM ventas_nacionales;                 -- 50000
+-- Ventas y monto por departamento, con datos de los 6 servidores
 SELECT departamento_id, count(*), sum(total_bs)
 FROM ventas_nacionales GROUP BY 1 ORDER BY 1;
 
@@ -99,14 +107,17 @@ SELECT * FROM clientes_completos WHERE departamento_id = 'PA' LIMIT 5;
 
 -- JOIN distribuido: ventas que están en Tarija + crédito que está en La Paz
 SELECT * FROM ventas_tarija_con_credito WHERE estado_credito <> 'ACTIVO' LIMIT 10;
+-- Salir de la consola SQL y volver a PowerShell
 \q
 ```
 
 ### Paso 3 — La fragmentación se respeta
 ```powershell
+# Intentar guardar una venta de La Paz en Santa Cruz (DEBE dar error: fragmentación)
 .\demo.ps1 sql santacruz "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);"
 #  -> ERROR: check constraint "chk_fragmento_ventas"  (Santa Cruz no acepta ventas de La Paz)
 
+# Buscar datos financieros en Beni (DEBE dar error: solo están en La Paz)
 .\demo.ps1 sql beni "SELECT * FROM clientes_financiero;"
 #  -> ERROR: no existe  (los datos financieros solo están en La Paz)
 ```
@@ -127,7 +138,9 @@ SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'SC';  -- funcion
 ### Paso 5 — Consistencia eventual del catálogo (Beni sigue cortado)
 ```powershell
 .\demo.ps1 catalogo 10 99.90  # cambia el precio en La Paz: 5 nodos lo ven al instante y Beni NO
+# Devolver Beni a la red
 .\demo.ps1 reconectar beni
+# Ver el precio del producto 10 en Beni
 .\demo.ps1 sql beni "SELECT id_producto, nombre, precio_unitario FROM productos_catalogo WHERE id_producto = 10;"
 #  -> Beni recibe el cambio pendiente al reconectarse (consistencia eventual)
 .\demo.ps1 catalogo 10 5.00   # restaura el precio
@@ -135,18 +148,21 @@ SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'SC';  -- funcion
 
 ### Paso 6 — Transacción distribuida con 2PC (Santa Cruz → Beni)
 ```powershell
+# Ver el stock del producto 10 en los 9 departamentos
 .\demo.ps1 stock 10
 .\demo.ps1 traspaso SC BE 10 5      # traspaso normal: FASE 1 (PREPARE) + FASE 2 (COMMIT)
 ```
 
 ### Paso 7 — Beni pierde conexión a mitad del traspaso: ROLLBACK automático
 ```powershell
+# Prueba automática: Beni se cae a mitad del traspaso -> ROLLBACK en Santa Cruz
 .\demo.ps1 caida-traspaso
 ```
 El script inicia un traspaso Santa Cruz → Beni y corta la red de Beni a mitad. Santa Cruz alcanza a votar SÍ (`PREPARE TRANSACTION`) pero Beni no responde, así que el coordinador ejecuta **`ROLLBACK PREPARED` en Santa Cruz**. El stock no cambia en ningún nodo. Al terminar, el script reconecta Beni.
 
 ### Paso 8 (opcional) — Caída después de votar: recuperación
 ```powershell
+# Traspaso 2PC con pausa ENTRE la fase 1 y la fase 2 (para probar la recuperación)
 docker compose run --rm coordinador traspaso --origen SC --destino BE --producto 20 --cantidad 7 --pausa-commit 15
 #   en OTRA ventana, durante la pausa:   .\demo.ps1 cortar beni
 #   Santa Cruz confirma; Beni queda con la transacción PREPARADA ("en duda")

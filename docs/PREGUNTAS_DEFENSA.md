@@ -192,6 +192,7 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 ### ⭐ ¿El proyecto se puede ampliar o es solo para 50.000 ventas?
 > **Se puede ampliar**, y lo demostramos en vivo:
 > ```powershell
+> # Cargar 100000 ventas nuevas en Santa Cruz (prueba de escalabilidad)
 > .\demo.ps1 mas-ventas santacruz 100000
 > ```
 > Resultado medido: **100.000 ventas nuevas (unos 200.000 detalles) en ~11 segundos** en Santa Cruz. Después, con **150.000 ventas** en total, la consulta nacional agregada desde La Paz tardó **~0,5 s** y la consulta solo de Beni **~0,3 s**, porque gracias a la eliminación de fragmentos no toca Santa Cruz.

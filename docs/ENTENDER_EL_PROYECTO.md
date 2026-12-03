@@ -209,6 +209,7 @@ El **catálogo de productos** (nombres y precios) está **copiado entero en los 
 Desde La Paz, un analista escribe:
 
 ```sql
+-- Ver TODAS las ventas del país como si fuera una sola tabla (transparencia)
 SELECT * FROM ventas_nacionales;
 ```
 

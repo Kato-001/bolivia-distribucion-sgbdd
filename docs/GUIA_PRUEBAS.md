@@ -14,6 +14,7 @@ Guion paso a paso para demostrar **en vivo** que el sistema cumple cada punto de
 
 ### Preparación (el día anterior)
 ```powershell
+# BORRAR todos los datos y crear el sistema de nuevo desde cero (pide confirmar con s)
 .\demo.ps1 reiniciar
 ```
 Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.000 ventas** y el stock original. Cuando pregunte `Continuar? (s/n)`, escribe `s`. Tarda unos 3 minutos.
@@ -89,6 +90,7 @@ Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.00
 
 ### Comando 1.1
 ```powershell
+# Listar los 6 contenedores (servidores) y su estado
 docker compose ps
 ```
 🔍 **Desglose**
@@ -113,6 +115,7 @@ nodo6_beni         postgres:16   Up 39 minutes (healthy)   0.0.0.0:5436->5432/tc
 
 ### Comando 1.2
 ```powershell
+# Ver si los 6 nodos están en línea y cuántas ventas tiene cada uno
 .\demo.ps1 estado
 ```
 🔍 **Desglose:** acción `estado`, sin argumentos. Muestra los contenedores y además le pide a **La Paz** un resumen de ventas de todos los nodos.
@@ -146,6 +149,7 @@ nodo6_beni         postgres:16   Up 39 minutes (healthy)   0.0.0.0:5436->5432/tc
 
 ### Comando 2.1 — ¿qué tiene cada nodo?
 ```powershell
+# Contar las ventas guardadas en Santa Cruz, por departamento (fragmentación horizontal)
 .\demo.ps1 sql santacruz "SELECT departamento_id, count(*) FROM ventas GROUP BY 1;"
 ```
 🔍 **Desglose**
@@ -161,7 +165,9 @@ nodo6_beni         postgres:16   Up 39 minutes (healthy)   0.0.0.0:5436->5432/tc
 
 Repite cambiando el nodo:
 ```powershell
+# Contar las ventas guardadas en Tarija, por departamento (fragmentación horizontal)
 .\demo.ps1 sql tarija "SELECT departamento_id, count(*) FROM ventas GROUP BY 1;"
+# Contar las ventas guardadas en Beni, por departamento (fragmentación horizontal)
 .\demo.ps1 sql beni   "SELECT departamento_id, count(*) FROM ventas GROUP BY 1;"
 ```
 
@@ -179,6 +185,7 @@ Repite cambiando el nodo:
 
 ### Comando 2.2 — intentar romper la regla
 ```powershell
+# Intentar guardar una venta de La Paz en Santa Cruz (DEBE dar error: fragmentación)
 .\demo.ps1 sql santacruz "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);"
 ```
 🔍 **Desglose**
@@ -209,6 +216,7 @@ ERROR:  new row for relation "ventas" violates check constraint "chk_fragmento_v
 
 ### Comando 3.1 — datos públicos en Beni
 ```powershell
+# Ver clientes de Beni: solo datos públicos (fragmentación vertical, FC1)
 .\demo.ps1 sql beni "SELECT * FROM clientes_datos_generales LIMIT 3;"
 ```
 🔍 `SELECT *` significa "todas las columnas"; `LIMIT 3` muestra solo 3 filas.
@@ -225,6 +233,7 @@ ERROR:  new row for relation "ventas" violates check constraint "chk_fragmento_v
 
 ### Comando 3.2 — buscar datos financieros en Beni
 ```powershell
+# Buscar datos financieros en Beni (DEBE dar error: solo están en La Paz)
 .\demo.ps1 sql beni "SELECT * FROM clientes_financiero;"
 ```
 👀 **Qué vas a ver (error ESPERADO):**
@@ -235,6 +244,7 @@ ERROR:  relation "clientes_financiero" does not exist
 
 ### Comando 3.3 — los datos financieros en La Paz
 ```powershell
+# Ver los datos financieros de los clientes (solo existen en La Paz: fragmento FC2)
 .\demo.ps1 sql lapaz "SELECT * FROM clientes_financiero LIMIT 3;"
 ```
 👀 **Qué vas a ver**
@@ -247,6 +257,7 @@ Aquí están las columnas **sensibles**: límite de crédito, saldo, riesgo (A =
 
 ### Comando 3.4 — reconstruir el cliente completo
 ```powershell
+# Unir datos públicos + financieros del cliente: CLIENTES = FC1 ⋈ FC2
 .\demo.ps1 sql lapaz "SELECT * FROM clientes_completos WHERE departamento_id='PA' LIMIT 3;"
 ```
 🔍 **Desglose**
@@ -269,12 +280,14 @@ Aquí están las columnas **sensibles**: límite de crédito, saldo, riesgo (A =
 
 ### Comando 4.1 — el catálogo existe en Oruro
 ```powershell
+# Contar los productos de la copia del catálogo en Oruro (replicación total)
 .\demo.ps1 sql oruro "SELECT count(*) FROM productos_catalogo;"
 ```
 👀 Resultado: `200`. Oruro tiene los 200 productos **localmente**: una venta en Oruro valida precios sin usar la red.
 
 ### Comando 4.2 — intentar modificar la copia de Beni
 ```powershell
+# Intentar cambiar un precio en la copia de Beni (DEBE dar error: réplica de solo lectura)
 .\demo.ps1 sql beni "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;"
 ```
 🔍 **Desglose**
@@ -293,6 +306,7 @@ Un *trigger* (regla automática) impide modificar la copia local. Así nadie en 
 
 ### Comando 4.3 — estado de la replicación
 ```powershell
+# Ver si las 5 réplicas del catálogo están al día (bytes pendientes)
 .\demo.ps1 sql lapaz "SELECT * FROM estado_replicacion;"
 ```
 👀 **Qué vas a ver**
@@ -323,6 +337,7 @@ Un *trigger* (regla automática) impide modificar la copia local. Así nadie en 
 
 ### Comando 5.1 — entrar a la consola SQL de La Paz
 ```powershell
+# Abrir la consola SQL del nodo La Paz (para salir: \q)
 .\demo.ps1 psql lapaz
 ```
 🔍 `psql` es la consola interactiva de PostgreSQL; `lapaz` indica en qué nodo. El cursor cambia a:
@@ -333,6 +348,7 @@ bolivia=#
 
 ### Comando 5.2 — la consulta del enunciado
 ```sql
+-- Ver las primeras ventas del país (vienen de 6 servidores distintos)
 SELECT * FROM ventas_nacionales LIMIT 10;
 ```
 👀 **Qué vas a ver**
@@ -348,12 +364,14 @@ SELECT * FROM ventas_nacionales LIMIT 10;
 
 ### Comando 5.3 — contar todo el país
 ```sql
+-- Contar todas las ventas del país con una sola consulta (transparencia)
 SELECT count(*) FROM ventas_nacionales;
 ```
 👀 Resultado: `50000`. **Una sola consulta** juntó las ventas de los **6 servidores**.
 
 ### Comando 5.4 — totales por departamento
 ```sql
+-- Ventas y monto por departamento, con datos de los 6 servidores
 SELECT departamento_id, count(*) AS ventas, sum(total_bs) AS total
 FROM ventas_nacionales GROUP BY 1 ORDER BY 1;
 ```
@@ -363,6 +381,7 @@ FROM ventas_nacionales GROUP BY 1 ORDER BY 1;
 
 ### Comando 5.5 — el optimizador sabe dónde está cada dato
 ```sql
+-- Ver el plan: con el filtro solo se consulta Santa Cruz (eliminación de fragmentos)
 EXPLAIN SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'SC';
 ```
 🔍 `EXPLAIN` **no ejecuta** la consulta: muestra el **plan**, es decir, cómo la ejecutaría PostgreSQL.
@@ -377,6 +396,7 @@ EXPLAIN SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'SC';
 
 Para comparar, quita el `WHERE`:
 ```sql
+-- Ver el plan sin filtro: se consultan los 6 nodos
 EXPLAIN SELECT count(*) FROM ventas_nacionales;
 ```
 Ahora aparecen **5 Foreign Scan** (los 5 nodos remotos) y **1 Index Only Scan** (la tabla local de La Paz), unidos por un **Append**, que es el `UNION ALL`:
@@ -393,6 +413,7 @@ Ahora aparecen **5 Foreign Scan** (los 5 nodos remotos) y **1 Index Only Scan** 
 
 ### Salir de la consola
 ```sql
+-- Salir de la consola SQL y volver a PowerShell
 \q
 ```
 (`\q` = *quit*)
@@ -410,9 +431,11 @@ Ahora aparecen **5 Foreign Scan** (los 5 nodos remotos) y **1 Index Only Scan** 
 
 ### Comando 5B.1 — el plan de la consulta
 ```powershell
+# Abrir la consola SQL del nodo La Paz (para salir: \q)
 .\demo.ps1 psql lapaz
 ```
 ```sql
+-- Ver el plan de la consulta y el SQL que se envía al nodo remoto (push-down)
 EXPLAIN (VERBOSE, COSTS OFF)
 SELECT id_venta, total_bs FROM ventas_nacionales
 WHERE departamento_id = 'SC' AND total_bs > 3500;
@@ -452,6 +475,7 @@ En álgebra, la consulta quedó reducida a:
 
 ### Comando 5B.2 — cuánto viaja realmente por la red
 ```sql
+-- Contar cuántas filas viajan realmente por la red
 SELECT count(*) AS filas_que_viajan
 FROM ventas_nacionales WHERE departamento_id = 'SC' AND total_bs > 3500;
 ```
@@ -463,6 +487,7 @@ FROM ventas_nacionales WHERE departamento_id = 'SC' AND total_bs > 3500;
 | **2. Optimizada** (la de nuestro sistema) | **~4.000 filas × 2 columnas, desde 1 solo nodo** |
 
 ```sql
+-- Salir de la consola SQL y volver a PowerShell
 \q
 ```
 
@@ -477,9 +502,11 @@ FROM ventas_nacionales WHERE departamento_id = 'SC' AND total_bs > 3500;
 
 ### Comando 6.1
 ```powershell
+# Abrir la consola SQL del nodo La Paz (para salir: \q)
 .\demo.ps1 psql lapaz
 ```
 ```sql
+-- JOIN distribuido: ventas de Tarija + crédito que está en La Paz
 SELECT * FROM ventas_tarija_con_credito WHERE estado_credito <> 'ACTIVO' LIMIT 10;
 ```
 🔍 **Desglose**
@@ -501,6 +528,7 @@ SELECT * FROM ventas_tarija_con_credito WHERE estado_credito <> 'ACTIVO' LIMIT 1
 
 ### Comando 6.2 — un JOIN escrito a mano
 ```sql
+-- Top 5 clientes de Tarija con su riesgo crediticio (JOIN entre 2 nodos)
 SELECT c.razon_social, c.departamento_id, f.calificacion_riesgo,
        count(*) AS compras, sum(v.total_bs) AS total
 FROM nodo4.ventas v
@@ -522,6 +550,7 @@ GROUP BY 1,2,3 ORDER BY total DESC LIMIT 5;
 👀 **Qué vas a ver:** el top 5 de clientes de Tarija y Chuquisaca con su calificación de riesgo.
 
 ```sql
+-- Salir de la consola SQL y volver a PowerShell
 \q
 ```
 
@@ -536,6 +565,7 @@ GROUP BY 1,2,3 ORDER BY total DESC LIMIT 5;
 
 ### Comando 7.1 — cortar la red de Beni
 ```powershell
+# Simular que se corta el internet de Beni (sigue encendido, pero aislado)
 .\demo.ps1 cortar beni
 ```
 🔍 **Desglose**
@@ -551,6 +581,7 @@ GROUP BY 1,2,3 ORDER BY total DESC LIMIT 5;
 
 ### Comando 7.2 — ver el estado
 ```powershell
+# Ver si los 6 nodos están en línea y cuántas ventas tiene cada uno
 .\demo.ps1 estado
 ```
 👀 **Qué vas a ver**
@@ -564,6 +595,7 @@ La Paz intentó conectarse a Beni, no pudo y lo informó **sin fallar**. Los otr
 
 ### Comando 7.3 — los demás siguen vendiendo
 ```powershell
+# Registrar una venta local en Santa Cruz (usa solo datos de ese nodo)
 .\demo.ps1 venta santacruz
 ```
 🔍 `venta` registra una venta **local** en ese nodo: elige un cliente y un producto al azar, cantidad 1, descuenta el inventario y guarda la venta y el detalle.
@@ -581,17 +613,20 @@ La Paz intentó conectarse a Beni, no pudo y lo informó **sin fallar**. Los otr
 
 ### Comando 7.4 — ¡Beni también sigue vendiendo, aislado!
 ```powershell
+# Registrar una venta local en Beni (usa solo datos de ese nodo)
 .\demo.ps1 venta beni
 ```
 👀 Resultado: también se registra la venta (`id_venta_nueva` = 61000000…). Beni no tiene red, pero tiene **todo lo que necesita** localmente: sus clientes, su inventario y su copia del catálogo.
 
 ### Comando 7.5 — consultas globales con un nodo caído
 ```powershell
+# Contar ventas de Santa Cruz desde La Paz (solo consulta ese nodo)
 .\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'SC';"
 ```
 👀 Funciona (`15001`): como solo necesita Santa Cruz, no le afecta que Beni esté caído (gracias a la poda de la prueba 5).
 
 ```powershell
+# Contar ventas del país usando solo los nodos que responden (tolerante a fallos)
 .\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales_disponibles();"
 ```
 👀 **Qué vas a ver**
@@ -616,6 +651,7 @@ Devuelve las ventas de los 5 nodos disponibles y **avisa** cuál falta, en lugar
 
 ### Comando 8.1 — cambiar un precio en La Paz
 ```powershell
+# Cambiar el precio del producto 10 a Bs 99.90 en La Paz y ver cómo llega a los demás nodos
 .\demo.ps1 catalogo 10 99.90
 ```
 🔍 **Desglose**
@@ -648,6 +684,7 @@ El script hace el UPDATE en La Paz y luego lee el precio en los 6 nodos, **3 vec
 
 ### Comando 8.2 — reconectar Beni
 ```powershell
+# Devolver Beni a la red
 .\demo.ps1 reconectar beni
 ```
 👀 Resultado: `Red restaurada: nodo6_beni vuelve a estar en linea.`
@@ -655,6 +692,7 @@ El script hace el UPDATE en La Paz y luego lee el precio en los 6 nodos, **3 vec
 ### Comando 8.3 — verificar que Beni se puso al día
 Espera unos 5 o 10 segundos y ejecuta:
 ```powershell
+# Ver el precio del producto 10 en Beni
 .\demo.ps1 sql beni "SELECT id_producto, nombre, precio_unitario FROM productos_catalogo WHERE id_producto = 10;"
 ```
 👀 **Qué vas a ver**
@@ -667,6 +705,7 @@ Espera unos 5 o 10 segundos y ejecuta:
 
 ### Comando 8.4 — restaurar el precio original
 ```powershell
+# Cambiar el precio del producto 10 a Bs 5.00 en La Paz y ver cómo llega a los demás nodos
 .\demo.ps1 catalogo 10 5.00
 ```
 
@@ -681,6 +720,7 @@ Espera unos 5 o 10 segundos y ejecuta:
 
 ### Comando 9.1 — ver el stock antes
 ```powershell
+# Ver el stock del producto 10 en los 9 departamentos
 .\demo.ps1 stock 10
 ```
 🔍 `stock` muestra el inventario de un producto en los 9 departamentos; `10` es el **id del producto**.
@@ -696,6 +736,7 @@ Espera unos 5 o 10 segundos y ejecuta:
 
 ### Comando 9.2 — el traspaso
 ```powershell
+# Traspaso 2PC: mover 5 unidades del producto 10 de Santa Cruz a Beni
 .\demo.ps1 traspaso SC BE 10 5
 ```
 🔍 **Desglose: el orden de los argumentos importa**
@@ -759,6 +800,7 @@ TRASPASO COMPLETADO en ambos nodos (ACID garantizado por 2PC).
 
 ### Comando 9.3 (opcional) — la bitácora
 ```powershell
+# Ver la bitácora del coordinador 2PC (guardada en La Paz)
 .\demo.ps1 sql lapaz "SELECT gid, origen, destino, id_producto, cantidad, estado FROM coordinador_2pc_log ORDER BY creado DESC LIMIT 5;"
 ```
 👀 La transacción aparece con estado `COMPLETADO`.
@@ -774,6 +816,7 @@ TRASPASO COMPLETADO en ambos nodos (ACID garantizado por 2PC).
 
 ### Comando 10.1
 ```powershell
+# Prueba automática: Beni se cae a mitad del traspaso -> ROLLBACK en Santa Cruz
 .\demo.ps1 caida-traspaso
 ```
 🔍 **Qué hace este comando (automático, no tienes que tocar nada):**
@@ -855,6 +898,7 @@ La bitácora deja constancia: el traspaso de 25 quedó **ABORTADO** con el motiv
 
 ### Comando 11.1 — Terminal 1
 ```powershell
+# Traspaso 2PC con pausa ENTRE la fase 1 y la fase 2 (para probar la recuperación)
 docker compose run --rm coordinador traspaso --origen SC --destino BE --producto 20 --cantidad 7 --pausa-commit 15
 ```
 🔍 **Desglose**
@@ -873,6 +917,7 @@ docker compose run --rm coordinador traspaso --origen SC --destino BE --producto
 
 ### Comando 11.2 — Terminal 2, cuando la terminal 1 muestre `PAUSA DE DEMOSTRACION: ambos nodos estan PREPARADOS`
 ```powershell
+# Simular que se corta el internet de Beni (sigue encendido, pero aislado)
 .\demo.ps1 cortar beni
 ```
 
@@ -890,6 +935,7 @@ Santa Cruz confirmó. Beni había votado SÍ pero se cayó antes de recibir la c
 
 ### Comando 11.3 — la transacción sigue esperando en Beni
 ```powershell
+# Ver transacciones 2PC preparadas (en duda) en Beni
 .\demo.ps1 sql beni "SELECT gid, prepared FROM pg_prepared_xacts;"
 ```
 🔍 `pg_prepared_xacts` es una tabla del sistema con las transacciones **preparadas** que esperan COMMIT o ROLLBACK.
@@ -898,7 +944,9 @@ Santa Cruz confirmó. Beni había votado SÍ pero se cayó antes de recibir la c
 
 ### Comando 11.4 — reconectar y recuperar
 ```powershell
+# Devolver Beni a la red
 .\demo.ps1 reconectar beni
+# Completar las transacciones 2PC que quedaron en duda tras una caída
 .\demo.ps1 recuperar
 ```
 🔍 `recuperar` revisa los 6 nodos, busca transacciones preparadas, consulta en la **bitácora de La Paz** qué se decidió para cada una y la completa.
@@ -914,6 +962,7 @@ Transacciones resueltas: 1. Nodos sin conexion: 0
 
 ### Comando 11.5 — comprobar
 ```powershell
+# Ver el stock del producto 20 en los 9 departamentos
 .\demo.ps1 stock 20
 ```
 👀 Santa Cruz bajó 7 **y** Beni subió 7: el traspaso quedó completo en los dos nodos.
@@ -931,18 +980,21 @@ Transacciones resueltas: 1. Nodos sin conexion: 0
 
 ### Comando 12.1 — ver stock inicial
 ```powershell
+# Ver el stock del producto 30 en los 9 departamentos
 .\demo.ps1 stock 30
 ```
 Anota el stock de **SC**, **BE** y **CB**.
 
 ### Comando 12.2 — Terminal 1
 ```powershell
+# Traspaso 2PC: mover 10 unidades del producto 30 de Santa Cruz a Beni (con pausa de 10 s)
 .\demo.ps1 traspaso SC BE 30 10 10
 ```
 🔍 Origen **SC**, destino **BE**, producto **30**, cantidad **10**, y el quinto argumento **10** es una **pausa de 10 segundos** antes de la fase 1. Durante esa pausa el traspaso tiene **bloqueada** la fila del producto 30 en Santa Cruz.
 
 ### Comando 12.3 — Terminal 2, inmediatamente (mientras la 1 está en pausa)
 ```powershell
+# Traspaso 2PC: mover 10 unidades del producto 30 de Santa Cruz a Cochabamba
 .\demo.ps1 traspaso SC CB 30 10
 ```
 🔍 Otro traspaso: **10** unidades del **mismo producto 30** desde **Santa Cruz**, pero hacia **Cochabamba**.
@@ -954,6 +1006,7 @@ Anota el stock de **SC**, **BE** y **CB**.
 
 ### Comando 12.4 — resultado final
 ```powershell
+# Ver el stock del producto 30 en los 9 departamentos
 .\demo.ps1 stock 30
 ```
 👀 Santa Cruz bajó exactamente **20** (10 + 10), Beni subió **10** y Cochabamba subió **10**. Las cuentas cuadran.
@@ -973,6 +1026,7 @@ Anota el stock de **SC**, **BE** y **CB**.
 
 ### Comando 13.1
 ```powershell
+# Cargar 100000 ventas nuevas en Santa Cruz (prueba de escalabilidad)
 .\demo.ps1 mas-ventas santacruz 100000
 ```
 🔍 **Desglose**
@@ -1001,6 +1055,7 @@ Tiempo de carga: 10.9 segundos
 
 ### Comando 13.2 — el resto del país no se ve afectado
 ```powershell
+# Contar ventas de Beni desde La Paz (solo consulta ese nodo)
 .\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'BE';"
 ```
 👀 Responde igual de rápido que antes: la consulta de Beni **no toca** Santa Cruz (eliminación de fragmentos).
