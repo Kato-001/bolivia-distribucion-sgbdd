@@ -167,3 +167,42 @@ C = crear, R = leer, U = actualizar, D = eliminar. "R (fdw)" indica lectura remo
 3. **Datos financieros solo en La Paz:** concentrar la información crediticia en un único nodo controlado facilita la auditoría y el cumplimiento regulatorio, y reduce la superficie de exposición. La consulta de crédito, que es poco frecuente, sí requiere red, pero es una operación administrativa central.
 4. **Catálogo con replicación total:** es una tabla pequeña (200 productos), con muchas lecturas (cada venta la consulta) y pocas escrituras. Replicarla hace que validar precios sea 100 % local. Se eligió replicación asíncrona porque un precio desactualizado unos segundos es aceptable, mientras que bloquear las ventas por esperar a La Paz no lo es. Esto es especialmente importante en Beni, que tiene poco ancho de banda.
 5. **2PC solo para traspasos:** es la única operación que modifica dos nodos a la vez y donde la inconsistencia (mercadería duplicada o perdida) es inaceptable, así que su costo extra se justifica.
+
+## 11. Fundamento teórico (relación con el Tema 2 de la materia)
+
+Cada concepto visto en clase ("Bases de Datos Distribuidas", Tema 2) y dónde se implementa en el proyecto:
+
+| Concepto de la teoría | Diap. | Implementación en el proyecto | Cómo se demuestra |
+|---|---|---|---|
+| **Objetivo: transacciones, disparadores y procedimientos almacenados** | 2 | Transacciones: coordinador 2PC. Disparador: `trg_catalogo_solo_lectura`. Procedimientos: `registrar_venta()`, `resumen_ventas_por_nodo()`, `ventas_nacionales_disponibles()` | Pruebas 4, 7, 9 y 10 |
+| **Nodos sin memoria ni discos compartidos**, comunicados por la red | 4, 11 | Cada contenedor tiene su RAM, su volumen de disco (`datos_nodoN`) y su IP en la red `bolivia_red` | Prueba 1 |
+| **SGBDD**: la distribución es transparente | 10 | `postgres_fdw` + vistas distribuidas en La Paz | Prueba 5 |
+| **Autonomía local** | 10 | Cada nodo tiene sus clientes, su inventario y una copia del catálogo; vende sin depender de nadie | Prueba 7 |
+| **Fallo de nodo o de red** | 11 | `docker network disconnect` simula el corte del enlace | Pruebas 7, 8, 10 y 11 |
+| **Tolerancia a fallos**: no se garantiza por distribuir; requiere mecanismos | 12, 15 | Consultas tolerantes a fallos, *replication slots*, 2PC con bitácora y recuperación | Pruebas 7, 10 y 11 |
+| **BDD homogénea** | 13 | Los 6 nodos usan el mismo SGBD (PostgreSQL 16) y el mismo esquema local | `docker compose ps` |
+| **Consulta distribuida / informe consolidado** | 13 | `ventas_nacionales` consolida las ventas de las 6 regiones | Prueba 5 |
+| **Almacenamiento híbrido** (sin replicación + replicación total) | 17 | VENTAS, CLIENTES e INVENTARIO sin replicar (disjuntos); PRODUCTOS_CATALOGO con replicación total | Pruebas 2 y 4 |
+| **Reglas de corrección**: completitud, reconstrucción, disyunción | 19 | Sección 4 de este documento; `CHECK` (disyunción) y `UNION ALL` / `JOIN` (reconstrucción) | Pruebas 2, 3 y 5 |
+| **Fragmentación horizontal** (σ, R = R1 ∪ … ∪ Rn) | 20 | VENTAS = FV1 ∪ … ∪ FV6 | Pruebas 2 y 5 |
+| **Fragmentación vertical** (π, R = R1 ⋈ R2, clave en ambos fragmentos) | 21 | CLIENTES = FC1 ⋈ FC2 por `id_cliente` | Prueba 3 |
+| **Fragmentación mixta** | 22 | FC1 es vertical **y** horizontal: σ departamento ( π columnas públicas (CLIENTES) ) | Prueba 3 |
+| **Replicación asíncrona y consistencia eventual** | 26 | Replicación lógica PUBLICATION / SUBSCRIPTION | Prueba 8 |
+| **Copia Primaria (Primary-Copy)** | 27, 28 | La Paz es la única copia modificable del catálogo; las réplicas son de solo lectura | Prueba 4 |
+| **Two-Phase Commit (2PC)** | 27, 28 | `PREPARE TRANSACTION` / `COMMIT PREPARED` / `ROLLBACK PREPARED` | Pruebas 9 a 11 |
+| **Transparencia de replicación** | 28 | Cada nodo consulta `productos_catalogo` como una tabla local normal | Prueba 4 |
+| **Costo Total = I/O + CPU + Red** | 29 | El optimizador de PostgreSQL + `postgres_fdw` minimiza los datos transferidos | Prueba 5B |
+| **Eliminación de fragmentos irrelevantes** | 32 | Los `CHECK` en las tablas foráneas permiten descartar nodos que no pueden tener resultados | Prueba 5B |
+| **Push-down de selección y proyección** | 32 | `postgres_fdw` envía el `WHERE` y solo las columnas pedidas al nodo remoto (`Remote SQL`) | Prueba 5B |
+
+### Equivalencia con SQL Server (motor usado en los ejemplos de clase)
+
+| SQL Server | PostgreSQL (este proyecto) |
+|---|---|
+| Linked Server (`sp_addlinkedserver`) | `CREATE SERVER ... FOREIGN DATA WRAPPER postgres_fdw` |
+| Consulta de 4 partes `servidor.bd.esquema.tabla` | Tabla foránea `nodo2.ventas` |
+| Vista particionada distribuida (`UNION ALL` + `CHECK`) | Vista `ventas_nacionales` (`UNION ALL` + `CHECK` en las tablas foráneas) |
+| MS DTC (Distributed Transaction Coordinator) | Coordinador 2PC propio con `PREPARE TRANSACTION` |
+| Replicación transaccional (publicador / suscriptor) | Replicación lógica (`PUBLICATION` / `SUBSCRIPTION`) |
+
+El diseño es el mismo. Solo cambia la sintaxis del motor.

@@ -72,6 +72,10 @@ def conectar(nodo_id):
         keepalives=1, keepalives_idle=2, keepalives_interval=1, keepalives_count=2,
         tcp_user_timeout=4000,        # si el nodo no responde en 4 s -> error
         application_name="coordinador_2pc",
+        # Deteccion de interbloqueos DISTRIBUIDOS por tiempo de espera:
+        # ningun nodo ve el ciclo completo de esperas, asi que si un
+        # bloqueo tarda mas de 20 s se aborta la transaccion global.
+        options="-c lock_timeout=20s",
     )
 
 
@@ -197,7 +201,12 @@ def traspaso(origen, destino, producto, cantidad, pausa=0, pausa_commit=0):
 
     except Exception as e:
         # ---------------- ABORTAR ----------------
-        motivo = str(e) if isinstance(e, ErrorTraspaso) else f"{type(e).__name__}: {e}"
+        if isinstance(e, ErrorTraspaso):
+            motivo = str(e)
+        elif isinstance(e, psycopg.errors.LockNotAvailable):
+            motivo = "Tiempo de espera de bloqueo agotado (posible interbloqueo distribuido)"
+        else:
+            motivo = f"{type(e).__name__}: {e}"
         titulo("DECISION GLOBAL: ABORTAR (ROLLBACK)")
         mal(motivo)
         bitacora.estado(gid, "ABORTANDO", motivo)

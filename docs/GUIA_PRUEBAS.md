@@ -71,6 +71,7 @@ Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.00
 | 3 | Fragmentación vertical | Diseño y fragmentación (25 %) |
 | 4 | Replicación del catálogo | Diseño y fragmentación (25 %) |
 | 5 | Transparencia: `SELECT * FROM ventas_nacionales` | Autonomía local y transparencia (25 %) |
+| 5B | Optimización de consultas distribuidas (push-down) | Autonomía local y transparencia (25 %) |
 | 6 | JOIN distribuido entre nodos | Autonomía local y transparencia (25 %) |
 | 7 | Caída de nodo y autonomía local | Autonomía local y transparencia (25 %) |
 | 8 | Consistencia eventual del catálogo | Autonomía local y transparencia (25 %) |
@@ -78,6 +79,7 @@ Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.00
 | 10 | ⭐ Beni se cae a mitad del traspaso y se hace rollback | Transacciones y concurrencia (25 %) |
 | 11 | Recuperación de una transacción en duda | Transacciones y concurrencia (25 %) |
 | 12 | Concurrencia: dos traspasos a la vez | Transacciones y concurrencia (25 %) |
+| 13 | Escalabilidad: cargar 100.000 ventas más (opcional) | Demostración práctica (20 %) |
 
 ---
 
@@ -397,6 +399,75 @@ Ahora aparecen **5 Foreign Scan** (los 5 nodos remotos) y **1 Index Only Scan** 
 
 🗣️ **Qué decir**
 > "Esto es la **transparencia de localización y fragmentación**. La Paz está conectada a los otros 5 nodos con la extensión **postgres_fdw**, que hace ver las tablas remotas como si fueran locales. Encima creamos la vista `ventas_nacionales`, que reconstruye la relación global con la unión de los 6 fragmentos: VENTAS = FV1 ∪ FV2 ∪ … ∪ FV6. El analista escribe `SELECT * FROM ventas_nacionales` y no sabe que son 6 servidores. Además, como las tablas remotas tienen los mismos CHECK de fragmentación, el optimizador **poda** los nodos innecesarios: si pido solo Santa Cruz, solo consulta Santa Cruz."
+
+---
+
+## Prueba 5B — Optimización de consultas distribuidas (diapositivas 29 a 32)
+
+🎯 **Objetivo:** demostrar en vivo la **"Estrategia 2: Consulta Optimizada"** que se vio en clase: **eliminación de fragmentos irrelevantes** y **push-down de selección (σ) y proyección (π)** para reducir el **Costo de Red**.
+
+> 🗣️ **Para introducirla:** *"En clase vimos que en una BDD lo más caro es la red: Costo Total = Costo I/O + Costo CPU + Costo Red. Vamos a ver que nuestro sistema aplica la estrategia optimizada."*
+
+### Comando 5B.1 — el plan de la consulta
+```powershell
+.\demo.ps1 psql lapaz
+```
+```sql
+EXPLAIN (VERBOSE, COSTS OFF)
+SELECT id_venta, total_bs FROM ventas_nacionales
+WHERE departamento_id = 'SC' AND total_bs > 3500;
+```
+🔍 **Desglose**
+
+| Parte | Significado |
+|---|---|
+| `EXPLAIN` | Muestra el plan sin ejecutar la consulta |
+| `VERBOSE` | Muestra además **el SQL exacto que se envía al nodo remoto** |
+| `COSTS OFF` | Oculta los números de costo para que el plan se lea más fácil |
+| `SELECT id_venta, total_bs` | **Proyección π**: solo 2 columnas |
+| `WHERE departamento_id = 'SC' AND total_bs > 3500` | **Selección σ**: ventas de Santa Cruz mayores a 3500 Bs |
+
+En álgebra relacional, la consulta es:
+> π id_venta, total_bs ( σ depto='SC' ∧ total>3500 ( FV1 ∪ FV2 ∪ FV3 ∪ FV4 ∪ FV5 ∪ FV6 ) )
+
+👀 **Qué vas a ver**
+```
+ Foreign Scan on nodo2.ventas v
+   Output: v.id_venta, v.total_bs
+   Remote SQL: SELECT id_venta, total_bs FROM public.ventas
+               WHERE ((total_bs > 3500::numeric)) AND ((departamento_id = 'SC'))
+```
+
+**Cómo leerlo (relación con la diapositiva 32):**
+
+| Lo que ves | Concepto de clase |
+|---|---|
+| Solo aparece `nodo2.ventas`: no hay rastro de La Paz, Cochabamba, Tarija, Oruro ni Beni | **1. Eliminación de fragmentos irrelevantes.** El optimizador sabe que σ depto='SC' sobre FV1, FV3…FV6 da conjunto vacío (∅) y no los consulta |
+| `Remote SQL: ... WHERE ((total_bs > 3500)) AND ((departamento_id = 'SC'))` | **2. Push-down de la selección.** El filtro se ejecuta **dentro de Santa Cruz**, no en La Paz |
+| `Remote SQL: SELECT id_venta, total_bs` | **2. Push-down de la proyección.** Solo pide 2 columnas, no las 6 |
+| `Output: v.id_venta, v.total_bs` | **3. Solo se transfiere el resultado filtrado** |
+
+En álgebra, la consulta quedó reducida a:
+> π id_venta, total_bs ( σ total>3500 ( FV2 ) )
+
+### Comando 5B.2 — cuánto viaja realmente por la red
+```sql
+SELECT count(*) AS filas_que_viajan
+FROM ventas_nacionales WHERE departamento_id = 'SC' AND total_bs > 3500;
+```
+👀 Resultado aproximado: `4000`.
+
+| Estrategia | Lo que viaja por la red |
+|---|---|
+| **1. Ingenua** (traer todo y filtrar en La Paz) | 50.000 ventas × 6 columnas, desde 5 nodos |
+| **2. Optimizada** (la de nuestro sistema) | **~4.000 filas × 2 columnas, desde 1 solo nodo** |
+
+```sql
+\q
+```
+
+🗣️ **Qué decir**
+> "Esta es la Estrategia 2 de la clase aplicada en nuestro sistema. Primero, **eliminación de fragmentos irrelevantes**: como cada tabla remota tiene su `CHECK` de fragmentación, el optimizador sabe que solo Santa Cruz puede tener ventas 'SC' y descarta los otros 5 nodos. Segundo, **push-down**: en `Remote SQL` se ve que el `WHERE` y la proyección de 2 columnas se ejecutan **dentro de Santa Cruz**. Por la red viajan unas 4.000 filas de 2 columnas en lugar de 50.000 completas, así que el Costo de Red se reduce más de 90 %."
 
 ---
 
@@ -890,9 +961,58 @@ Anota el stock de **SC**, **BE** y **CB**.
 🗣️ **Qué decir**
 > "Dos traspasos intentan sacar el mismo producto de Santa Cruz a la vez. El coordinador usa `SELECT ... FOR UPDATE`, que **bloquea** la fila del inventario. La segunda transacción espera a que la primera termine y luego lee el stock **ya actualizado**. Así se serializan y no hay actualización perdida: Santa Cruz bajó exactamente 20. Eso es el **aislamiento** de ACID en un entorno distribuido."
 
+> **Si preguntan por interbloqueos distribuidos:** el coordinador usa `lock_timeout = 20s`. Si una espera de bloqueo supera ese tiempo, aborta la transacción global con ROLLBACK en todos los nodos (detección de *deadlock* por *timeout*). Ver [PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md), sección 6.
+
+---
+
+## Prueba 13 — Escalabilidad: ampliar con más datos (opcional)
+
+🎯 **Objetivo:** responder en vivo a *"¿el sistema sirve solo para 50.000 registros?"*.
+
+> ⚠️ Hazla **al final**: cambia los totales de ventas. Para volver a 50.000 exactas, ejecuta `.\demo.ps1 reiniciar`.
+
+### Comando 13.1
+```powershell
+.\demo.ps1 mas-ventas santacruz 100000
+```
+🔍 **Desglose**
+
+| Parte | Significado |
+|---|---|
+| `mas-ventas` | Acción: generar ventas de prueba nuevas (con su detalle) en un nodo |
+| `santacruz` | **Nodo** donde se cargan (debe ser el nodo dueño de esas ventas: fragmentación) |
+| `100000` | **Cantidad** de ventas nuevas |
+
+👀 **Qué vas a ver**
+```
+=== Cargando 100000 ventas nuevas en nodo2_santacruz ===
+ ventas_agregadas | ventas_en_este_nodo
+------------------+---------------------
+           100000 |              115000
+Tiempo de carga: 10.9 segundos
+
+=== Total nacional visto desde La Paz ===
+ total_ventas_nacionales
+-------------------------
+                  150000
+```
+- Santa Cruz pasó de 15.000 a 115.000 ventas en unos 11 segundos.
+- La Paz ve el nuevo total nacional de inmediato, sin configurar nada: es la transparencia.
+
+### Comando 13.2 — el resto del país no se ve afectado
+```powershell
+.\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales WHERE departamento_id = 'BE';"
+```
+👀 Responde igual de rápido que antes: la consulta de Beni **no toca** Santa Cruz (eliminación de fragmentos).
+
+🗣️ **Qué decir**
+> "El diseño escala. Cargamos 100.000 ventas más en Santa Cruz en unos 11 segundos, sin tocar los otros nodos. Como los datos están fragmentados, el crecimiento de una región no afecta a las demás. Si una región crece demasiado, se puede agregar un nodo nuevo: eso es escalabilidad horizontal."
+
 ---
 
 ## Preguntas que puede hacer el ingeniero
+
+> 📄 Banco completo de preguntas y respuestas: **[PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md)**
 
 | Pregunta | Respuesta |
 |---|---|

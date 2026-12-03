@@ -14,6 +14,7 @@
   .\demo.ps1 stock <producto>             Stock de un producto en los 9 departamentos
   .\demo.ps1 recuperar                    Resuelve transacciones 2PC pendientes
   .\demo.ps1 catalogo <producto> <precio> Cambia un precio en La Paz y muestra la replicacion
+  .\demo.ps1 mas-ventas <nodo> <cantidad> Carga MAS ventas de prueba en un nodo (escalabilidad)
   .\demo.ps1 reiniciar                    BORRA todo y vuelve a crear el sistema desde cero
 
   Nodos: lapaz, santacruz, cochabamba, tarija, oruro, beni
@@ -141,6 +142,19 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
 
     "stock" {
         docker compose --progress quiet run --rm coordinador stock --producto $Args2[0]
+    }
+
+    "mas-ventas" {
+        if ($Args2.Count -lt 2) { Write-Host "Uso: .\demo.ps1 mas-ventas <nodo> <cantidad>   (ej: .\demo.ps1 mas-ventas santacruz 100000)"; exit 1 }
+        $c = Get-Contenedor $Args2[0]
+        $n = [int]$Args2[1]
+        Write-Titulo "Cargando $n ventas nuevas en $c"
+        $t = Measure-Command {
+            docker exec -i $c psql -U postgres -d bolivia -q -v ON_ERROR_STOP=1 -v n=$n -f /scripts/06_mas_ventas.sql | Out-Host
+        }
+        Write-Host ("Tiempo de carga: {0:N1} segundos" -f $t.TotalSeconds) -ForegroundColor Green
+        Write-Titulo "Total nacional visto desde La Paz"
+        Invoke-Sql "nodo1_lapaz" "SELECT count(*) AS total_ventas_nacionales FROM ventas_nacionales;"
     }
 
     "recuperar" {

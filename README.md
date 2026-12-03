@@ -19,8 +19,9 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | Documento | Para qué sirve |
 |---|---|
 | [docs/INSTALACION.md](docs/INSTALACION.md) | **Empieza aquí.** Instalación desde cero (WSL, Docker, Git) y cómo levantar el sistema |
-| [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guion de la sustentación: 12 pruebas, qué se debe ver y qué decir |
-| [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD y justificación |
+| [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guion de la sustentación: 14 pruebas, qué se debe ver y qué decir |
+| [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | Preguntas probables del ingeniero con sus respuestas, y chuleta de repaso |
+| [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
 **Inicio rápido** (si ya tienes Docker Desktop abierto):
 ```powershell
