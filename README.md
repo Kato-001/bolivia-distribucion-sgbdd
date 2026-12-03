@@ -54,7 +54,7 @@ Este comando:
 1. Descarga PostgreSQL 16 (solo la primera vez) y crea los 6 contenedores.
 2. Crea en cada nodo su esquema local, con los fragmentos restringidos por `CHECK`.
 3. Suscribe los nodos 2 a 6 al catálogo publicado por La Paz (replicación lógica).
-4. Carga los datos de prueba: 50.000 ventas, unos 100.000 detalles, 4.000 clientes e inventario.
+4. Carga los datos de prueba: 50.000 ventas, unos 100.000 detalles, 3.600 clientes e inventario.
 5. Conecta La Paz con los demás nodos mediante `postgres_fdw` y crea las vistas distribuidas.
 
 Al final muestra un resumen de las ventas por nodo, consultado desde La Paz.
