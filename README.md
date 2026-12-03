@@ -19,7 +19,8 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | Documento | Para qué sirve |
 |---|---|
 | [docs/INSTALACION.md](docs/INSTALACION.md) | **Empieza aquí.** Instalación desde cero (WSL, Docker, Git) y cómo levantar el sistema |
-| [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guion de la sustentación: 14 pruebas, qué se debe ver y qué decir |
+| [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md) | **Para la presentación.** Los 31 pasos en orden: comando, qué hace y qué debe aparecer |
+| [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
 | [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | Preguntas probables del ingeniero con sus respuestas, y chuleta de repaso |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
