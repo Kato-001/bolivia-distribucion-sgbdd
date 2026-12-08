@@ -1,8 +1,417 @@
-# Preguntas posibles en la defensa
+# Defensa del proyecto: exposición y preguntas
 
-Banco de preguntas que el ingeniero puede hacer, con respuestas listas para decir en voz alta. Están agrupadas por tema y usan el vocabulario visto en clase (Tema 2).
+La defensa tiene dos momentos:
 
-> **Consejo:** no memorices palabra por palabra. Entiende la idea y responde con tus palabras. Si puedes, **demuestra en vivo** (la guía de pruebas indica el comando). Mostrar convence más que explicar.
+1. **Exposición (Parte 1):** nosotros explicamos **cómo hicimos cada escenario y cómo funciona**, mostrándolo en vivo.
+2. **Preguntas (Parte 2):** con lo que expusimos, el ingeniero pregunta.
+
+Este documento sigue ese orden. Quién expone cada escenario está en [DEFENSA_POR_INTEGRANTE.md](DEFENSA_POR_INTEGRANTE.md).
+
+> **Consejo:** no memorices palabra por palabra. Entiende la idea y explícala con tus palabras. **Mostrar convence más que explicar:** cada escenario tiene su comando.
+
+**Antes de empezar:** Docker Desktop abierto, `.\demo.ps1 reiniciar` (si hay datos de prácticas) y `.\demo.ps1 estado` para comprobar que los 6 nodos están en línea.
+
+---
+
+# PARTE 1 — Exposición: cómo hicimos cada escenario y cómo funciona
+
+## Mapa de la exposición
+
+Los escenarios siguen el enunciado y la rúbrica de evaluación:
+
+| # | Escenario | Requisito del enunciado | Criterio de la rúbrica |
+|---|---|---|---|
+| 0 | Introducción: problema y solución | Enunciado y contexto | — |
+| 1 | 6 nodos en Docker | Fase 2: despliegue | Documentación técnica (5 %) |
+| 2 | Carga de 50.000 ventas | Fase 2: datos de prueba | Documentación técnica |
+| 3 | Fragmentación horizontal y derivada | A.1 | Diseño y fragmentación (25 %) |
+| 4 | Fragmentación vertical y mixta | A.2 | Diseño y fragmentación (25 %) |
+| 5 | Replicación total del catálogo | B.1 | Autonomía y transparencia (25 %) |
+| 6 | Transparencia: `Ventas_Nacionales` y optimización | B.2 | Autonomía y transparencia |
+| 7 | JOIN distribuido (cliente en La Paz + ventas en Tarija) | Fase 3 | Autonomía y transparencia |
+| 8 | Caída de red y autonomía local | Fase 3 | Autonomía y transparencia + Demostración (20 %) |
+| 9 | Consistencia eventual del catálogo | Fase 3 | Autonomía y transparencia |
+| 10 | Traspaso con 2PC (Santa Cruz → Beni) | C.1 | Transacciones y concurrencia (25 %) |
+| 11 | Beni se cae a mitad → ROLLBACK automático | C.1 | Transacciones + Demostración |
+| 12 | Recuperación de transacciones en duda (extra) | C.1 (ACID) | Transacciones y concurrencia |
+| 13 | Concurrencia e interbloqueo | C (Concurrencia) | Transacciones y concurrencia |
+| 14 | Escalabilidad (extra) | — | Demostración |
+
+Cada escenario tiene cuatro partes: **qué pide el enunciado**, **cómo lo hicimos**, **cómo funciona** y **cómo lo demostramos**.
+
+---
+
+## Escenario 0 — Introducción (1 minuto)
+
+> "BoliviaDistribución tiene centros en los 9 departamentos y una base de datos **centralizada**: si se corta el enlace con La Paz, una sucursal no puede vender, y cada venta viaja por la red. Lo migramos a una **Base de Datos Distribuida** de **6 nodos PostgreSQL 16**, uno por región, desplegados con **Docker**.
+> Cada nodo guarda los datos que genera (fragmentación), tiene una copia local del catálogo (replicación) y puede trabajar solo si se corta la red (autonomía local). Desde La Paz, un analista consulta todo como si fuera una sola base (transparencia), y los traspasos de mercadería entre departamentos usan el **Compromiso en Dos Fases (2PC)** para que nunca queden a medias."
+
+---
+
+## Escenario 1 — Seis nodos en Docker
+
+**Qué pide el enunciado:** desplegar los nodos con contenedores o entornos virtualizados (Fase 2).
+
+**Cómo lo hicimos:**
+- `docker-compose.yml` define **6 contenedores PostgreSQL 16**: `nodo1_lapaz`, `nodo2_santacruz`, `nodo3_cochabamba`, `nodo4_tarija` (TJ + CH), `nodo5_oruro` (OR + PO) y `nodo6_beni` (BE + PA).
+- Cada uno tiene su **IP** en la red `bolivia_red`, su **disco** (volumen `datos_nodoN`) y sus **variables**: `NODO_ID`, `NODO_DEPTOS` (los departamentos que acepta) y `NODO_VENTAS` (cuántas ventas de prueba genera).
+- Parámetros del motor: `wal_level=logical` (para replicar), `max_prepared_transactions=50` (para el 2PC) y *keepalives* (para detectar nodos caídos).
+
+**Cómo funciona:**
+1. `.\demo.ps1 iniciar` ejecuta `docker compose up`.
+2. La primera vez que arranca cada nodo, `00_init_nodo.sh` lee sus variables y crea su esquema con `01_esquema_local.sql`. En La Paz, además, ejecuta `02_nodo_central.sql`.
+3. Cuando los 6 están *healthy*, el contenedor `configurador` ejecuta `configurar.sh`: suscripciones, carga de datos, postgres_fdw y vistas.
+
+**Cómo lo demostramos:**
+```powershell
+# Ver los 6 contenedores (servidores) y su estado: deben decir "Up (healthy)"
+docker compose ps
+# Ver si los 6 nodos están en línea y cuántas ventas tiene cada uno
+.\demo.ps1 estado
+```
+
+---
+
+## Escenario 2 — Carga de 50.000 ventas
+
+**Qué pide el enunciado:** mínimo 50.000 registros de ventas distribuidos entre los departamentos (Fase 2).
+
+**Cómo lo hicimos:** `03_datos_prueba.sql` se ejecuta **en cada nodo**, sobre sus propios datos, usando `generate_series`. Los volúmenes siguen el rol de cada nodo en el enunciado:
+
+| Nodo | Ventas | Clientes |
+|---|---|---|
+| La Paz | 11.000 | 400 |
+| Santa Cruz (alto volumen) | 15.000 | 400 |
+| Cochabamba | 10.000 | 400 |
+| Tarija + Chuquisaca | 6.000 | 800 |
+| Oruro + Potosí | 5.000 | 800 |
+| Beni + Pando (bajo ancho de banda) | 3.000 | 800 |
+| **Total** | **50.000** | **3.600** |
+
+Además: 200 productos en el catálogo, un almacén por departamento con stock de los 200 productos, y de 1 a 3 productos por venta (unos 100.000 detalles).
+
+**Cómo funciona:** se crean los clientes, los almacenes y el inventario; luego las ventas (fecha al azar en 2026) y su detalle (`subtotal = cantidad × precio`). Al final, un `UPDATE` calcula `total_bs` de cada venta como la suma de su detalle.
+
+**Cómo lo demostramos:**
+```powershell
+# Ventas y monto por departamento, con datos de los 6 servidores
+.\demo.ps1 sql lapaz "SELECT departamento_id, count(*) AS ventas, sum(total_bs) AS total_bs FROM ventas_nacionales GROUP BY 1 ORDER BY 1;"
+```
+
+---
+
+## Escenario 3 — Fragmentación horizontal (VENTAS y DETALLE_VENTA)
+
+**Qué pide el enunciado:** VENTAS y DETALLE_VENTA fragmentadas por `departamento_id`: las ventas de Santa Cruz en el Nodo 2, las de Cochabamba en el Nodo 3, etc. INVENTARIO derivado del almacén.
+
+**Cómo lo hicimos:**
+- **VENTAS (horizontal primaria):** FV<sub>i</sub> = σ<sub>departamento_id ∈ deptos(i)</sub>(VENTAS). Cada nodo tiene la tabla con `CONSTRAINT chk_fragmento_ventas CHECK (departamento_id IN (...))`: en Santa Cruz solo `'SC'`, en Tarija `'TJ','CH'`.
+- **DETALLE_VENTA (horizontal derivada):** DETALLE<sub>i</sub> = DETALLE_VENTA ⋉ VENTAS<sub>i</sub>. No necesita `departamento_id`: su **clave foránea local** a `ventas` obliga a que cada detalle esté en el nodo de su venta.
+- **ALMACENES e INVENTARIO:** ALMACENES con el mismo `CHECK`; INVENTARIO derivado por su clave foránea a `almacenes`.
+- **ID únicos sin coordinación:** cada nodo genera sus ID en su rango (nodo × 10.000.000). Santa Cruz empieza en 20.000.001 y Beni en 60.000.001.
+
+**Cómo funciona:** cuando alguien inserta una venta, el motor del nodo revisa el `CHECK`. Si el departamento no es suyo, **rechaza** la fila. La regla está en la base de datos, no en la aplicación.
+
+**Cómo lo demostramos** (Prueba 2):
+```powershell
+# Contar las ventas guardadas en Santa Cruz, por departamento (fragmentación horizontal)
+.\demo.ps1 sql santacruz "SELECT departamento_id, count(*) FROM ventas GROUP BY departamento_id;"
+# Intentar guardar una venta de La Paz en Santa Cruz (DEBE dar error: fragmentación)
+.\demo.ps1 sql santacruz "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',20000001,1);"
+```
+Debe aparecer solo `SC` y luego el error `violates check constraint "chk_fragmento_ventas"`.
+
+**Frase clave:** "Se cumplen las tres reglas: **completitud** (los 9 departamentos tienen nodo), **disyunción** (el `CHECK` impide que una venta esté en dos nodos) y **reconstrucción** (la vista `ventas_nacionales` las une)."
+
+---
+
+## Escenario 4 — Fragmentación vertical y mixta (CLIENTES)
+
+**Qué pide el enunciado:** datos públicos del cliente en los nodos locales; crédito, saldo y límites **solo en La Paz**, por seguridad y auditoría.
+
+**Cómo lo hicimos:**
+- **FC1** = π<sub>id_cliente, nit_ci, razon_social, telefono, direccion, departamento_id</sub>(CLIENTES) → tabla `clientes_datos_generales` en los 6 nodos, **además fragmentada horizontalmente** por departamento (fragmentación **mixta**).
+- **FC2** = π<sub>id_cliente, limite_credito, saldo_pendiente, calificacion_riesgo, estado_credito</sub>(CLIENTES) → tabla `clientes_financiero` que **solo existe en La Paz**.
+- `id_cliente` está en los dos fragmentos para poder reconstruir.
+- **Reconstrucción:** CLIENTES = FC1 ⋈ FC2 con la vista `clientes_completos` en La Paz.
+
+**Cómo funciona:** una sucursal factura con los datos públicos que tiene localmente. Los datos financieros no existen en su servidor, así que **no pueden filtrarse** desde allí. El analista de La Paz ve el cliente completo con la vista.
+
+**Cómo lo demostramos** (Prueba 3):
+```powershell
+# Buscar datos financieros en Beni (DEBE dar error: solo están en La Paz)
+.\demo.ps1 sql beni "SELECT * FROM clientes_financiero LIMIT 1;"
+# Unir datos públicos + financieros del cliente: CLIENTES = FC1 ⋈ FC2
+.\demo.ps1 sql lapaz "SELECT id_cliente, razon_social, departamento_id, limite_credito, estado_credito FROM clientes_completos WHERE departamento_id = 'BE' LIMIT 5;"
+```
+En Beni aparece `relation "clientes_financiero" does not exist`; en La Paz, los clientes de Beni con su crédito.
+
+---
+
+## Escenario 5 — Replicación total del catálogo
+
+**Qué pide el enunciado:** PRODUCTOS_CATALOGO replicado en **todos los nodos**, con replicación **asíncrona** por publicación/suscripción desde La Paz.
+
+**Cómo lo hicimos:**
+- En La Paz: `CREATE PUBLICATION pub_catalogo FOR TABLE productos_catalogo` (es la **copia primaria**).
+- En cada nodo 2 a 6: `CREATE SUBSCRIPTION sub_catalogo_<nodo> ... PUBLICATION pub_catalogo` (lo hace `configurar.sh`).
+- En los nodos 2 a 6, el disparador `trg_catalogo_solo_lectura` impide que un usuario modifique la copia. Así no hay conflictos.
+
+**Cómo funciona:**
+1. Al crear la suscripción, el nodo copia los 200 productos.
+2. Después, cada cambio en La Paz queda en su registro de cambios (WAL) y se envía a los suscriptores.
+3. Cada suscriptor tiene un **replication slot** en La Paz que recuerda hasta dónde recibió. Si está desconectado, La Paz le guarda los cambios.
+4. Cada venta lee el precio de la copia local: **cero tráfico de red** para vender.
+
+**Cómo lo demostramos** (Prueba 4):
+```powershell
+# Contar los productos de la copia del catálogo en Oruro (replicación total)
+.\demo.ps1 sql oruro "SELECT count(*) FROM productos_catalogo;"
+# Intentar cambiar un precio en la copia de Beni (DEBE dar error: réplica de solo lectura)
+.\demo.ps1 sql beni "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;"
+# Ver si las 5 réplicas del catálogo están al día (bytes pendientes)
+.\demo.ps1 sql lapaz "SELECT * FROM estado_replicacion;"
+```
+
+---
+
+## Escenario 6 — Transparencia: `SELECT * FROM Ventas_Nacionales`
+
+**Qué pide el enunciado:** que un analista en La Paz ejecute `SELECT * FROM Ventas_Nacionales` sin saber cómo están distribuidos los datos.
+
+**Cómo lo hicimos:**
+- **postgres_fdw** en La Paz: un servidor remoto por nodo (`srv_nodo2` … `srv_nodo6`), e `IMPORT FOREIGN SCHEMA` para ver sus tablas como **tablas foráneas** en los esquemas `nodo2` … `nodo6`.
+- **Vistas distribuidas** que reconstruyen las relaciones globales con `UNION ALL`: `ventas_nacionales`, `detalle_venta_nacional`, `clientes_nacionales`, `clientes_completos` e `inventario_nacional`.
+- **`CHECK` en las tablas foráneas**, para que el optimizador sepa qué departamentos tiene cada nodo.
+- **Procedimientos tolerantes a fallos:** `resumen_ventas_por_nodo()` y `ventas_nacionales_disponibles()`, que siguen funcionando si un nodo está caído y avisan cuál falta.
+
+**Cómo funciona:**
+1. El analista consulta `ventas_nacionales`.
+2. PostgreSQL abre la vista: es la unión de la tabla local de La Paz y 5 tablas foráneas.
+3. Para cada tabla foránea, postgres_fdw envía una consulta SQL al nodo remoto por la red y recibe las filas.
+4. **Optimización:** si hay `WHERE departamento_id = 'SC'`, los `CHECK` permiten **descartar** los otros 5 nodos (eliminación de fragmentos). El filtro se ejecuta **en el nodo remoto** (*push-down*), así que solo viajan las filas necesarias.
+
+**Cómo lo demostramos** (Pruebas 5 y 5B):
+```powershell
+# Contar todas las ventas del país con una sola consulta (transparencia)
+.\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales;"
+# Ver el plan de la consulta y el SQL que se envía al nodo remoto (push-down)
+.\demo.ps1 sql lapaz "EXPLAIN (VERBOSE, COSTS OFF) SELECT id_venta, total_bs FROM ventas_nacionales WHERE departamento_id = 'SC' AND total_bs > 500;"
+```
+El plan muestra **un solo** `Foreign Scan on nodo2.ventas` y la línea `Remote SQL: ... WHERE ((total_bs > 500)) AND ((departamento_id = 'SC'))`.
+
+---
+
+## Escenario 7 — JOIN distribuido (clientes en La Paz + ventas en Tarija)
+
+**Qué pide el enunciado:** consultas distribuidas con JOIN entre nodos, por ejemplo unir datos del cliente en La Paz con ventas en Tarija (Fase 3).
+
+**Cómo lo hicimos:** la vista `ventas_tarija_con_credito` une tres fragmentos en dos nodos:
+- `nodo4.ventas` y `nodo4.clientes_datos_generales`, que están en **Tarija**;
+- `clientes_financiero`, que está en **La Paz**.
+
+**Cómo funciona:** postgres_fdw trae de Tarija las ventas con su cliente (ese JOIN se puede resolver en Tarija, porque las dos tablas están allí). Luego La Paz las une con el fragmento financiero local usando `id_cliente`.
+
+**Cómo lo demostramos** (Prueba 6):
+```powershell
+# JOIN distribuido: ventas de Tarija + crédito que está en La Paz, agrupado por riesgo
+.\demo.ps1 sql lapaz "SELECT calificacion_riesgo, count(*) AS ventas, sum(total_bs) AS total_bs FROM ventas_tarija_con_credito GROUP BY 1 ORDER BY 1;"
+```
+
+---
+
+## Escenario 8 — Caída de red y autonomía local
+
+**Qué pide el enunciado:** desconectar artificialmente Beni u Oruro y demostrar que los demás nodos siguen operando con autonomía local (Fase 3).
+
+**Cómo lo hicimos:**
+- `.\demo.ps1 cortar beni` ejecuta `docker network disconnect`: Beni **sigue encendido**, pero sin red, como una sucursal que perdió su enlace.
+- La función `registrar_venta()` hace una venta completa **solo con datos locales**: cliente local, precio de la copia del catálogo, inventario local con `FOR UPDATE`, venta y detalle.
+
+**Cómo funciona:**
+- **Los otros nodos** siguen vendiendo: no dependen de Beni.
+- **Beni** también sigue vendiendo: todo lo que necesita está en su servidor.
+- **La Paz:** `ventas_nacionales` falla, porque falta un fragmento (es mejor que dar un total incompleto sin avisar). `resumen_ventas_por_nodo()` muestra a Beni como `SIN CONEXION` y da los demás totales. Las consultas que no necesitan a Beni (`WHERE departamento_id = 'SC'`) funcionan normalmente.
+- **Al reconectar**, las ventas que Beni hizo aislado aparecen de inmediato en La Paz, porque la vista las consulta en el momento.
+
+**Cómo lo demostramos** (Prueba 7):
+```powershell
+# Simular que se corta el internet de Beni (sigue encendido, pero aislado)
+.\demo.ps1 cortar beni
+# Ver qué nodos responden desde La Paz: Beni debe aparecer SIN CONEXION
+.\demo.ps1 sql lapaz "SELECT * FROM resumen_ventas_por_nodo();"
+# Registrar una venta local en Santa Cruz (usa solo datos de ese nodo)
+.\demo.ps1 venta santacruz
+# Registrar una venta local en Beni (funciona aunque esté aislado)
+.\demo.ps1 venta beni
+# Devolver Beni a la red
+.\demo.ps1 reconectar beni
+```
+
+---
+
+## Escenario 9 — Consistencia eventual del catálogo
+
+**Qué pide el enunciado:** pruebas de consistencia eventual o fuerte al actualizar el catálogo desde La Paz (Fase 3).
+
+**Cómo lo hicimos:** elegimos **consistencia eventual**, con replicación asíncrona. La Paz confirma el cambio sin esperar a los nodos, y cada nodo lo recibe cuando puede.
+
+**Cómo funciona:**
+1. Con Beni aislado, se cambia un precio en La Paz.
+2. Los nodos conectados lo reciben en menos de un segundo. Beni sigue con el precio anterior: **las copias son distintas por un tiempo**.
+3. Su replication slot guarda el cambio en La Paz.
+4. Al reconectar, Beni recibe lo pendiente y **todas las copias quedan iguales**.
+
+**Cómo lo demostramos** (Prueba 8):
+```powershell
+# Simular que se corta el internet de Beni (sigue encendido, pero aislado)
+.\demo.ps1 cortar beni
+# Cambiar el precio del producto 10 a Bs 99.90 en La Paz y ver cómo llega a los demás nodos
+.\demo.ps1 catalogo 10 99.90
+# Devolver Beni a la red
+.\demo.ps1 reconectar beni
+# Ver el precio del producto 10 en Beni (unos segundos después ya debe decir 99.90)
+.\demo.ps1 sql beni "SELECT id_producto, precio_unitario FROM productos_catalogo WHERE id_producto = 10;"
+```
+
+**Frase clave:** "Elegimos eventual porque un precio desactualizado unos minutos es aceptable, pero que Beni **no pueda vender** porque no responde a La Paz no lo es. Con consistencia fuerte, si Beni se cae, La Paz no podría cambiar ningún precio."
+
+---
+
+## Escenario 10 — Traspaso de inventario con 2PC (Santa Cruz → Beni)
+
+**Qué pide el enunciado:** una transacción distribuida para transferir inventario entre almacenes de distintos departamentos, con ACID garantizado por **2PC** o mecanismos nativos del motor.
+
+**Cómo lo hicimos:**
+- Usamos el **2PC nativo de PostgreSQL**: `PREPARE TRANSACTION`, `COMMIT PREPARED` y `ROLLBACK PREPARED`.
+- El **coordinador** es un programa en Python (`coordinador/coordinador_2pc.py`) que corre en su propio contenedor.
+- Guarda cada paso en la **bitácora** `coordinador_2pc_log` de La Paz.
+- Cada nodo registra el movimiento en su tabla `traspasos` (SALIDA o ENTRADA) con el mismo **gid**, el identificador global de la transacción.
+
+**Cómo funciona:**
+1. **Inicio:** se registra el traspaso en la bitácora (`INICIADO`).
+2. **Ejecución:** en Santa Cruz, `BEGIN`, se lee el stock con `SELECT ... FOR UPDATE` (bloquea la fila), se verifica que alcance y se resta. En Beni, `BEGIN` y se suma al stock. Nada está confirmado todavía.
+3. **Fase 1 — votación:** `PREPARE TRANSACTION 'gid'` en los dos nodos. Cada uno guarda la transacción en disco y **vota SÍ**.
+4. **Decisión:** si los dos votaron SÍ, se registra `DECISION_COMMIT` en la bitácora **antes** de seguir.
+5. **Fase 2 — confirmación:** `COMMIT PREPARED 'gid'` en los dos (`COMPLETADO`).
+
+**Cómo lo demostramos** (Prueba 9):
+```powershell
+# Traspaso 2PC: mover 5 unidades del producto 10 de Santa Cruz a Beni
+.\demo.ps1 traspaso SC BE 10 5
+# Ver la bitácora del coordinador 2PC (guardada en La Paz)
+.\demo.ps1 sql lapaz "SELECT gid, origen, destino, cantidad, estado FROM coordinador_2pc_log ORDER BY creado DESC LIMIT 3;"
+```
+La salida del coordinador muestra cada fase en colores, y al final Santa Cruz −5 y Beni +5.
+
+---
+
+## Escenario 11 — Beni se cae a mitad del traspaso → ROLLBACK automático en Santa Cruz
+
+**Qué pide el enunciado:** si Beni pierde conexión a mitad del traspaso, el sistema hace **rollback automático en Santa Cruz**.
+
+**Cómo lo hicimos:** `.\demo.ps1 caida-traspaso` lanza un traspaso SC → BE de 25 unidades con una pausa de 12 segundos antes de la fase 1, y a los 8 segundos **corta la red de Beni** automáticamente.
+
+**Cómo funciona:**
+1. Santa Cruz ya restó el stock (sin confirmar) y Beni ya lo sumó (sin confirmar).
+2. Se corta Beni. En la fase 1, el coordinador envía `PREPARE` a Santa Cruz, que vota SÍ, y luego a Beni, que **no responde** (en unos 4 segundos lo detecta por `tcp_user_timeout`).
+3. Como **no todos votaron SÍ**, la decisión global es **ABORTAR**: `ROLLBACK PREPARED` en Santa Cruz. La bitácora queda en `ABORTADO`.
+4. En Beni, la transacción nunca se preparó: al perder la sesión, PostgreSQL **la descarta sola**.
+5. Resultado: el stock de Santa Cruz **no cambió** y no queda ninguna transacción pendiente.
+
+**Cómo lo demostramos** (Prueba 10):
+```powershell
+# Prueba automática: Beni se cae a mitad del traspaso -> ROLLBACK en Santa Cruz
+.\demo.ps1 caida-traspaso
+```
+Al final se ve el stock de Santa Cruz igual que al inicio, `pg_prepared_xacts` vacío y la bitácora con estado `ABORTADO`.
+
+---
+
+## Escenario 12 — Recuperación de transacciones en duda (punto extra)
+
+**Qué cubre:** el caso más difícil del 2PC: Beni se cae **después de votar SÍ**.
+
+**Cómo lo hicimos:** el coordinador tiene la opción `--pausa-commit`, que se detiene **entre** la decisión y la fase 2. También tiene el comando `recuperar`.
+
+**Cómo funciona:**
+1. Los dos nodos votaron SÍ y la bitácora dice `DECISION_COMMIT`.
+2. Se corta Beni: Santa Cruz confirma, pero Beni no recibe el `COMMIT PREPARED`. La bitácora queda en `PENDIENTE_COMMIT`.
+3. La transacción de Beni queda **en duda**, guardada en disco (`pg_prepared_xacts`), con sus bloqueos. Beni **no puede decidir solo**: prometió confirmar.
+4. Al reconectar, `recuperar` busca transacciones preparadas en los 6 nodos, consulta la **bitácora** y aplica la decisión: COMMIT si se decidió confirmar, ROLLBACK si no (**presunción de aborto**).
+
+**Cómo lo demostramos** (Prueba 11, dos terminales):
+```powershell
+# TERMINAL 1 - Traspaso 2PC con pausa ENTRE la fase 1 y la fase 2 (para probar la recuperación)
+docker compose run --rm coordinador traspaso --origen SC --destino BE --producto 20 --cantidad 7 --pausa-commit 15
+```
+```powershell
+# TERMINAL 2 - Cuando aparezca "ambos nodos estan PREPARADOS": cortar la red de Beni
+.\demo.ps1 cortar beni
+# Ver la transacción en duda guardada en el disco de Beni
+.\demo.ps1 sql beni "SELECT gid, prepared FROM pg_prepared_xacts;"
+# Devolver Beni a la red
+.\demo.ps1 reconectar beni
+# Completar las transacciones 2PC que quedaron en duda tras una caída
+.\demo.ps1 recuperar
+```
+
+---
+
+## Escenario 13 — Concurrencia e interbloqueo
+
+**Qué pide el enunciado:** manejo de concurrencia en transacciones entre departamentos, **sin inconsistencias**.
+
+**Cómo lo hicimos:**
+- **Bloqueo de fila:** el coordinador lee el stock con `SELECT ... FOR UPDATE`. La fila queda bloqueada hasta el COMMIT o ROLLBACK PREPARED.
+- **Integridad:** `CHECK (stock_actual >= 0)` en el inventario, por si alguien se saltara el coordinador.
+- **Interbloqueo distribuido:** `lock_timeout = 20s` en cada conexión del coordinador. Si un bloqueo tarda más, se aborta todo el traspaso.
+- **Sesiones abandonadas:** `idle_in_transaction_session_timeout` (5 min) libera bloqueos de conexiones perdidas.
+
+**Cómo funciona:** dos traspasos que sacan el mismo producto de Santa Cruz se **serializan**. El segundo espera a que termine el primero y lee el stock ya descontado, así que no hay actualización perdida. Si dos traspasos cruzados (SC → BE y BE → SC) se esperan mutuamente, ningún nodo ve el ciclo completo. Por eso se resuelve por tiempo de espera.
+
+**Cómo lo demostramos** (Prueba 12, dos terminales):
+```powershell
+# Ver el stock del producto 30 en los 9 departamentos
+.\demo.ps1 stock 30
+# TERMINAL 1 - Traspaso 2PC: mover 10 unidades del producto 30 de Santa Cruz a Beni (con pausa de 10 s)
+.\demo.ps1 traspaso SC BE 30 10 10
+```
+```powershell
+# TERMINAL 2 - De inmediato: Traspaso 2PC: mover 10 unidades del producto 30 de Santa Cruz a Cochabamba
+.\demo.ps1 traspaso SC CB 30 10
+# Al terminar los dos: Santa Cruz debe haber bajado exactamente 20
+.\demo.ps1 stock 30
+```
+
+---
+
+## Escenario 14 — Escalabilidad (punto extra)
+
+**Qué cubre:** que el diseño no está limitado a 50.000 ventas.
+
+**Cómo lo hicimos:** `06_mas_ventas.sql` agrega N ventas nuevas a un nodo usando sus secuencias (ID desde nodo × 10.000.000 + 1.000.000).
+
+**Cómo funciona:** el crecimiento queda **dentro del nodo** que crece. Santa Cruz puede tener 10 veces más ventas sin afectar a Beni, y las consultas de un departamento solo tocan su nodo.
+
+**Cómo lo demostramos** (Prueba 13):
+```powershell
+# Cargar 100000 ventas nuevas en Santa Cruz (prueba de escalabilidad)
+.\demo.ps1 mas-ventas santacruz 100000
+```
+Resultado medido: unos 11 segundos para 100.000 ventas (unos 200.000 detalles).
+
+---
+
+## Cierre de la exposición (30 segundos)
+
+> "En resumen: fragmentamos ventas y clientes según dónde se generan, replicamos el catálogo para vender sin red, ocultamos la distribución con postgres_fdw y vistas, y protegimos los traspasos con 2PC, que hace rollback automático si Beni se cae. Todo está en scripts reproducibles con un solo comando (`.\demo.ps1 iniciar`), con su documento de arquitectura y su guía de despliegue."
+
+---
+
+# PARTE 2 — Preguntas del ingeniero
+
+Banco de preguntas con respuestas listas para decir en voz alta. Están agrupadas por tema y usan el vocabulario visto en clase (Tema 2).
 
 **Leyenda:** ⭐ pregunta muy probable · 🔥 pregunta difícil o "trampa"
 
@@ -22,12 +431,41 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 ### ⭐ ¿Qué es la autonomía local y cómo la demuestran?
 > Es la capacidad de cada nodo de gestionar sus datos y ejecutar sus transacciones **sin depender de un nodo central**. La demostramos cortando la red de Beni: Beni sigue vendiendo con sus clientes, su inventario y su copia del catálogo (prueba 7).
 
+### ⭐ ¿Cómo refleja su diseño el rol de cada nodo que da el enunciado?
+> - **La Paz (central, auditoría y facturación central):** tiene el catálogo maestro, los datos financieros, la bitácora 2PC y las vistas nacionales.
+> - **Santa Cruz (alto volumen):** es el nodo con más ventas (15.000), y ahí hicimos la prueba de escalabilidad (+100.000).
+> - **Cochabamba (hub de traspasos):** el coordinador 2PC hace traspasos entre cualquier par de departamentos de nodos distintos; en la prueba 12 hay un traspaso SC → CB.
+> - **Tarija, Oruro y Beni (sub-nodos):** cada uno atiende dos departamentos. Oruro tiene en el catálogo las líneas de **minería y construcción** (stock pesado). Beni, con poco ancho de banda, opera 100 % local y recibe el catálogo de forma **asíncrona** (sincronización diferida).
+>
+> **Limitación honesta:** el registro de importaciones y aduana de Oruro no está modelado como tabla. Se agregaría como tabla local fragmentada por departamento, igual que las ventas.
+
+### ¿Dónde está la facturación?
+> Cada venta es el documento de facturación: tiene fecha, cliente (NIT y razón social en el fragmento FC1 local, para **facturar rápido** sin red), detalle de productos y `total_bs`. La **facturación central** del enunciado es la consolidación en La Paz con `ventas_nacionales`. Si se pidiera una tabla FACTURAS aparte, se fragmentaría igual que VENTAS.
+
 ### ¿La distribución garantiza la tolerancia a fallos?
 > **No.** Distribuir no basta; hacen falta mecanismos. Nosotros tenemos: consultas tolerantes a fallos (`ventas_nacionales_disponibles`), *replication slots* que guardan los cambios para los nodos caídos, 2PC con bitácora y un procedimiento de recuperación.
 
 ---
 
 ## 2. Diseño y fragmentación
+
+### ⭐ ¿Cuál es el esquema global (modelo entidad-relación)?
+> Siete entidades del enunciado: PRODUCTOS_CATALOGO, CLIENTES_DATOS_GENERALES, CLIENTES_FINANCIERO, VENTAS, DETALLE_VENTA, ALMACENES e INVENTARIO.
+> - Un cliente tiene muchas ventas, y una venta tiene muchos detalles.
+> - Cada detalle es de un producto.
+> - INVENTARIO une almacenes y productos (clave compuesta `id_almacen, id_producto`).
+> - CLIENTES_FINANCIERO es 1 a 1 con CLIENTES_DATOS_GENERALES por `id_cliente`.
+>
+> El diagrama y los esquemas de cada fragmento están en `docs/arquitectura.md` (secciones 3 a 5).
+
+### ⭐ ¿Qué es la matriz CRUD y cómo es la suya?
+> Indica qué operaciones (Crear, Leer, Actualizar, Eliminar) hace cada nodo sobre cada tabla:
+> - **Catálogo:** CRUD solo en La Paz; los demás solo leen (R) su réplica.
+> - **Clientes públicos, ventas, detalle y almacenes:** cada nodo hace CRUD de **sus** departamentos; La Paz además lee los de todos por postgres_fdw.
+> - **Inventario:** CRUD local, más actualizaciones (U) por traspasos 2PC.
+> - **Clientes financiero y bitácora 2PC:** CRUD exclusivo de La Paz.
+>
+> Está completa en `docs/arquitectura.md`, sección 9.
 
 ### ⭐ ¿Qué tipos de fragmentación usaron y dónde?
 > - **Horizontal (σ)** en VENTAS: cada nodo guarda las ventas de sus departamentos.
@@ -70,6 +508,9 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 > **Asíncrona.** La Paz confirma el cambio de precio de inmediato y lo propaga después. La consistencia es **eventual**: lo demostramos en la prueba 8, donde Beni aislado recibió el precio al volver.
 > No usamos síncrona porque, si Beni (con poco ancho de banda) se cae, La Paz no podría modificar ningún precio. Un precio desactualizado unos segundos es aceptable; bloquear las ventas no lo es.
 
+### 🔥 El enunciado dice "eventual o fuerte". ¿Cómo harían consistencia fuerte?
+> En La Paz se configura `synchronous_standby_names` con las 5 suscripciones: así cada cambio de precio **espera** a que los nodos lo confirmen antes de terminar. La desventaja es que, si Beni se cae, **ningún cambio de precio** puede terminar. Por eso elegimos eventual: el catálogo cambia poco y vender con el precio anterior unos minutos es aceptable.
+
 ### ¿Qué esquema de actualización de réplicas usan?
 > **Copia Primaria (Primary-Copy):** solo La Paz puede modificar el catálogo. En los nodos 2 a 6, un **trigger** impide modificar la réplica localmente, lo que evita conflictos de escritura.
 
@@ -111,6 +552,12 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 > - **Fase 1 (votación):** cada nodo ejecuta `PREPARE TRANSACTION`, guarda los cambios en disco y vota SÍ.
 > - **Fase 2 (decisión):** si todos votaron SÍ, `COMMIT PREPARED` en todos; si alguno falla, `ROLLBACK PREPARED`.
 
+### ⭐ ¿Cómo garantizan cada propiedad ACID en el traspaso?
+> - **Atomicidad:** el 2PC hace que se confirme en los dos nodos o en ninguno.
+> - **Consistencia:** cada nodo valida sus reglas **antes de votar SÍ**: stock suficiente, `CHECK (stock_actual >= 0)` y claves foráneas. El total de mercadería no cambia: lo que sale de Santa Cruz entra a Beni.
+> - **Aislamiento:** `SELECT ... FOR UPDATE` bloquea la fila del inventario hasta el COMMIT o ROLLBACK PREPARED; otro traspaso no puede leer un stock intermedio.
+> - **Durabilidad:** `PREPARE TRANSACTION` guarda la transacción en disco (sobrevive a un reinicio), y la decisión se escribe en la bitácora de La Paz antes de la fase 2.
+
 ### ⭐ ¿Qué pasa si Beni se cae a mitad del traspaso?
 > **Demostrar con la prueba 10.** Santa Cruz alcanza a prepararse (vota SÍ), pero Beni no responde. Como no todos votaron SÍ, el coordinador decide abortar y ejecuta **ROLLBACK PREPARED en Santa Cruz automáticamente**. El stock queda igual en los dos nodos.
 
@@ -129,6 +576,9 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 ### 🔥 ¿Por qué la bitácora está en La Paz?
 > Porque La Paz es el nodo central de **auditoría**. La decisión del coordinador debe guardarse de forma **durable antes** de la fase 2: si el coordinador se cae, la recuperación necesita saber qué se decidió.
 
+### 🔥 ¿Y si una transacción involucra tres o más departamentos?
+> El protocolo es el mismo con N participantes: el coordinador envía `PREPARE` a todos y solo confirma si **todos** votan SÍ; si uno falla, ROLLBACK en todos. Nuestro programa hace traspasos entre **dos** nodos, que es lo que pide el enunciado. Internamente ya recorre una lista de participantes, así que extenderlo es agregar más nodos a esa lista. Con más participantes aumentan los mensajes (2 rondas por participante) y la probabilidad de que alguno falle.
+
 ### ¿Usan 2PC para todo?
 > No, solo para los traspasos, que son la única operación que modifica **dos nodos a la vez**. Las ventas son locales y usan transacciones normales. El 2PC tiene costo (más mensajes y bloqueos más largos), así que solo se usa donde es necesario.
 
@@ -138,6 +588,9 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 
 ### ⭐ ¿Qué pasa si dos traspasos sacan el mismo producto a la vez?
 > El coordinador usa `SELECT ... FOR UPDATE`, que **bloquea la fila** del inventario. El segundo traspaso espera, luego lee el stock **ya actualizado** y continúa. No hay actualización perdida (prueba 12).
+
+### ¿Qué nivel de aislamiento usan?
+> El predeterminado de PostgreSQL, **READ COMMITTED**, más bloqueos explícitos con `SELECT ... FOR UPDATE` en las filas que se modifican. Cuando una transacción espera ese bloqueo, al continuar PostgreSQL le entrega la **versión ya actualizada** de la fila. Por eso no hay actualizaciones perdidas sin tener que usar SERIALIZABLE, que provocaría más transacciones canceladas.
 
 ### ¿Cómo evitan stock negativo?
 > Con dos controles: el coordinador verifica el stock antes de restar, y la tabla tiene `CHECK (stock_actual >= 0)`. Aunque alguien se saltara el coordinador, la base de datos lo rechazaría.
@@ -181,6 +634,13 @@ Banco de preguntas que el ingeniero puede hacer, con respuestas listas para deci
 
 ### ¿Dónde están los scripts DDL y DML?
 > En `scripts/`: `01_esquema_local.sql` y `02_nodo_central.sql` (DDL), `03_datos_prueba.sql` (DML de carga), `04_fdw_vistas.sql` (postgres_fdw y vistas), `05_clientes_financiero.sql` y `06_mas_ventas.sql` (ampliación).
+
+### ¿Dónde está la documentación técnica que pide la rúbrica?
+> - **Manual de arquitectura:** `docs/arquitectura.md` (topología, modelo ER, fragmentos, replicación, 2PC, matriz CRUD y justificación).
+> - **Scripts DDL/DML:** carpeta `scripts/`.
+> - **Guía de despliegue:** `docs/INSTALACION.md`.
+> - **Guías de prueba:** `docs/PASO_A_PASO.md` y `docs/GUIA_PRUEBAS.md`.
+> - **Informe** en Word y PDF.
 
 ### ¿Cómo generaron los 50.000 registros?
 > Con `generate_series` de PostgreSQL, en cada nodo y sobre sus propios datos. Cada nodo genera sus clientes, almacenes, inventario, ventas y detalle de venta, y luego se calcula el `total_bs` de cada venta.
@@ -247,5 +707,7 @@ Reconocer las limitaciones y saber cómo se resolverían **suma puntos**: demues
 | 2PC | PREPARE → votación → COMMIT/ROLLBACK PREPARED |
 | Rollback automático | Beni cae → ROLLBACK PREPARED en Santa Cruz |
 | Recuperación | Bitácora en La Paz + `recuperar` |
+| ACID en el traspaso | A: 2PC · C: `CHECK` y validación antes de votar · I: `FOR UPDATE` · D: `PREPARE` en disco + bitácora |
+| Matriz CRUD | Catálogo: CRUD solo LP · Datos locales: CRUD en su nodo · Financiero y bitácora: solo LP |
 | Concurrencia | `SELECT ... FOR UPDATE` + `lock_timeout` |
 | Escalabilidad | `mas-ventas`: +100.000 ventas en ~11 s |

@@ -22,7 +22,7 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | [docs/INSTALACION.md](docs/INSTALACION.md) | Instalación desde cero (WSL, Docker, Git) y cómo levantar el sistema |
 | [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md) | **Para la presentación.** Los 31 pasos en orden: comando, qué hace y qué debe aparecer |
 | [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
-| [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | Preguntas probables del ingeniero con sus respuestas, y chuleta de repaso |
+| [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | **Para la defensa.** Parte 1: cómo hicimos cada escenario y cómo funciona. Parte 2: preguntas del ingeniero con respuestas |
 | [docs/DEFENSA_POR_INTEGRANTE.md](docs/DEFENSA_POR_INTEGRANTE.md) | **Defensa por integrante:** el área, el aporte, la demostración y 9 preguntas de cada uno |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
