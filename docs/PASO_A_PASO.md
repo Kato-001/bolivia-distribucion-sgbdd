@@ -2,7 +2,7 @@
 
 Guion corto para la presentación, **en orden**. Cada paso tiene el comando que copias, **qué hace** (en palabras simples) y **qué debe aparecer**.
 
-Si necesitas más detalle de un paso, la guía completa es [GUIA_PRUEBAS.md](GUIA_PRUEBAS.md) y las preguntas del ingeniero están en [PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md).
+Las explicaciones de cada escenario y las preguntas del ingeniero están en [PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md).
 
 > Escribe **un comando a la vez**. Antes de cada paso puedes escribir `cls` para limpiar la pantalla.
 

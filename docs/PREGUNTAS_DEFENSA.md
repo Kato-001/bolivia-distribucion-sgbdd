@@ -647,7 +647,7 @@ Banco de preguntas con respuestas listas para decir en voz alta. Están agrupada
 > - **Manual de arquitectura:** `docs/arquitectura.md` (topología, modelo ER, fragmentos, replicación, 2PC, matriz CRUD y justificación).
 > - **Scripts DDL/DML:** carpeta `scripts/`.
 > - **Guía de despliegue:** `docs/INSTALACION.md`.
-> - **Guías de prueba:** `docs/PASO_A_PASO.md` y `docs/GUIA_PRUEBAS.md`.
+> - **Guías de prueba:** `docs/PASO_A_PASO.md`.
 > - **Informe** en Word y PDF.
 
 ### ¿Cómo generaron los 50.000 registros?

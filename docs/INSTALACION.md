@@ -85,7 +85,7 @@ La primera vez descarga PostgreSQL y carga los datos, lo que toma unos 2 o 3 min
 SISTEMA DISTRIBUIDO LISTO.
 ```
 
-**Ya está instalado.** Ahora sigue la [guía de pruebas](GUIA_PRUEBAS.md).
+**Ya está instalado.** Ahora sigue [USAR_DESDE_VSCODE.md](USAR_DESDE_VSCODE.md) para trabajar desde VS Code y [PASO_A_PASO.md](PASO_A_PASO.md) para la demostración.
 
 ---
 

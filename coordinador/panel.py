@@ -56,6 +56,11 @@ cambios = deque(maxlen=80)          # modificaciones detectadas en las bases de 
 TABLAS = {"ventas": "ventas", "detalle_venta": "detalle de venta", "inventario": "inventario",
           "clientes_datos_generales": "clientes", "productos_catalogo": "catalogo (precios)",
           "traspasos": "traspasos", "clientes_financiero": "credito de clientes", "almacenes": "almacenes"}
+# Registros que se muestran por base de datos (en este orden)
+REGISTROS = {"ventas": "Ventas", "detalle_venta": "Detalle de ventas", "inventario": "Inventario",
+             "clientes_datos_generales": "Clientes", "clientes_financiero": "Credito de clientes",
+             "productos_catalogo": "Productos", "traspasos": "Traspasos", "almacenes": "Almacenes"}
+historial = deque(maxlen=90)       # ultimos 3 minutos (un punto cada 2 s) para las graficas
 sesiones = {}                      # token -> datos del trabajador
 traspaso = {"activo": False, "lineas": [], "titulo": "", "inicio": None}
 candado = threading.Lock()
@@ -122,6 +127,15 @@ def sondear_nodo(n, salida):
             r["contadores"] = {t: (i, u, d) for t, i, u, d in c.execute(
                 "SELECT relname, n_tup_ins, n_tup_upd, n_tup_del FROM pg_stat_user_tables "
                 "WHERE relname = ANY(%s)", (list(TABLAS),)).fetchall()}
+            # Registros exactos de cada tabla que existe en esta base de datos
+            existen = {t for (t,) in c.execute(
+                "SELECT relname FROM pg_class WHERE relkind IN ('r','p') AND relnamespace = 'public'::regnamespace "
+                "AND relname = ANY(%s)", (list(REGISTROS),)).fetchall()}
+            tablas = [t for t in REGISTROS if t in existen]
+            cuenta = dict(c.execute(" UNION ALL ".join(
+                f"SELECT '{t}', count(*) FROM public.{t}" for t in tablas)).fetchall()) if tablas else {}
+            r["registros"] = [{"tabla": REGISTROS[t], "cantidad": int(cuenta[t])} for t in tablas]
+            r["total_registros"] = sum(x["cantidad"] for x in r["registros"])
             r["ultimas_ventas"] = [
                 {"id": i, "fecha": f.strftime("%d/%m %H:%M:%S"), "orden": f.isoformat(), "depto": d,
                  "total": float(t), "cliente": cl}
@@ -229,9 +243,21 @@ def detectar_cambios(n, depto, antes, ahora_):
         cambios.appendleft({"hora": ahora(), "nodo": n, "depto": depto, "partes": partes})
 
 
+def operaciones(antes, ahora_):
+    """Filas insertadas + modificadas + borradas entre dos consultas."""
+    total = 0
+    for tabla, (i, u, d) in ahora_.items():
+        i0, u0, d0 = antes.get(tabla, (i, u, d))
+        if i < i0:
+            return 0                                 # el nodo se reinicio
+        total += (i - i0) + (u - u0) + (d - d0)
+    return total
+
+
 def ciclo_monitor():
     anterior = {}
     contadores = {}
+    t_anterior = time.time()
     while True:
         salida = {}
         hilos = [threading.Thread(target=sondear_nodo, args=(n, salida), daemon=True) for n in NODOS]
@@ -241,6 +267,10 @@ def ciclo_monitor():
         for h in hilos:
             h.join(max(0.1, limite - time.time()))
         locales = contenedores_locales()
+        t_ahora = time.time()
+        dt = max(t_ahora - t_anterior, 0.5)
+        t_anterior = t_ahora
+        punto = {"hora": ahora(), "ops": {}, "registros": {}}
         nuevo = {}
         for n, (depto, cont, rol) in NODOS.items():
             r = salida.get(n) or {"ok": False, "error": "sin respuesta (tiempo agotado)", "ms": 5000}
@@ -270,10 +300,16 @@ def ciclo_monitor():
             if r.get("contadores"):
                 if n in contadores:
                     detectar_cambios(n, depto, contadores[n], r["contadores"])
+                    punto["ops"][n] = round(operaciones(contadores[n], r["contadores"]) / dt, 1)
                 contadores[n] = r["contadores"]
+            else:
+                contadores.pop(n, None)
+            if r["ok"]:
+                punto["registros"][n] = r["total_registros"]
         with candado:
             estado["nodos"] = nuevo
             estado["actualizado"] = ahora()
+            historial.append(punto)
         time.sleep(2)
 
 
@@ -435,6 +471,7 @@ class Manejador(BaseHTTPRequestHandler):
                     "nodos": nodos,
                     "eventos": list(eventos),
                     "cambios": list(cambios),
+                    "historial": list(historial),
                     "traspaso": {"activo": traspaso["activo"], "titulo": traspaso["titulo"],
                                  "inicio": traspaso["inicio"], "lineas": traspaso["lineas"][-80:]},
                 }

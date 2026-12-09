@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel de nodos - BoliviaDistribucion</title>
+<title>Monitoreo de bases de datos - BoliviaDistribucion</title>
 <style>
   :root{--fondo:#0f172a;--panel:#1e293b;--borde:#334155;--texto:#e2e8f0;--suave:#94a3b8;
         --ok:#22c55e;--mal:#ef4444;--aviso:#f59e0b;--azul:#38bdf8;--gris:#64748b}
@@ -13,22 +13,25 @@
   header h1{font-size:18px;margin:0}
   header .resumen{font-weight:600;padding:4px 10px;border-radius:6px;background:var(--panel)}
   header .usuario{margin-left:auto;color:var(--suave)}
-  main{display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px 20px}
+  main{display:grid;grid-template-columns:430px 1fr;gap:16px;padding:16px 20px}
   @media(max-width:1100px){main{grid-template-columns:1fr}}
   section{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:14px}
   section h2{font-size:15px;margin:0 0 10px;color:var(--azul)}
   .ancho{grid-column:1/-1}
-  .nodos{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
-  .nodo{border:1px solid var(--borde);border-left:6px solid var(--gris);border-radius:8px;padding:10px;background:#0b1220}
-  .nodo.EN_LINEA{border-left-color:var(--ok)} .nodo.CAIDO,.nodo.RED_CORTADA{border-left-color:var(--mal)}
-  .nodo.APAGADO{border-left-color:var(--gris)}
-  .nodo h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+  .bds{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .bd{border:1px solid var(--borde);border-top:5px solid var(--gris);border-radius:8px;padding:10px;background:#0b1220}
+  .bd.INACTIVA{opacity:.75;border-color:#7f1d1d}
+  .bd h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}
   .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
-  .chip.EN_LINEA{background:#14532d;color:#86efac}.chip.CAIDO,.chip.RED_CORTADA{background:#7f1d1d;color:#fecaca}
-  .chip.APAGADO{background:#334155;color:#cbd5e1}
-  .nodo .rol{color:var(--suave);font-size:12px;margin:4px 0 8px}
-  .datos{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:12px}
-  .datos b{color:#fff}
+  .chip.ACTIVA{background:#14532d;color:#86efac}.chip.INACTIVA{background:#7f1d1d;color:#fecaca}
+  .bd .rol{color:var(--suave);font-size:12px;margin:4px 0 6px}
+  .resp{font-size:12px;margin-bottom:6px}.resp b{color:#fff}
+  .reg{width:100%;font-size:12px;border-collapse:collapse}
+  .reg td{padding:2px 4px;border:0}
+  .reg td.n{text-align:right;font-variant-numeric:tabular-nums;color:#fff;font-weight:600;width:70px}
+  .reg .barra{height:6px;border-radius:3px;background:#334155}
+  .reg .barra i{display:block;height:100%;border-radius:3px}
+  .reg tr.total td{border-top:1px solid var(--borde);padding-top:4px;font-weight:700}
   .err{color:#fca5a5;font-size:12px;margin-top:6px;word-break:break-word}
   .botones{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   button{background:#334155;color:var(--texto);border:1px solid #475569;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
@@ -51,13 +54,17 @@
   #login form{background:var(--panel);border:1px solid var(--borde);border-radius:12px;padding:28px;width:340px;display:flex;flex-direction:column;gap:12px}
   #login h2{margin:0;color:var(--azul)} #login p{margin:0;color:var(--suave);font-size:12px}
   #loginError{color:#fca5a5;min-height:18px;font-size:13px}
-  svg text{fill:var(--texto);font-size:12px;font-family:Segoe UI,Arial}
+  svg text{fill:var(--texto);font-size:11px;font-family:Segoe UI,Arial}
   .oculto{display:none!important}
-  .dos{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:1100px){.dos{grid-template-columns:1fr}}
+  .tres{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:16px} @media(max-width:1100px){.tres{grid-template-columns:1fr}}
   h3.sub{font-size:13px;color:var(--suave);margin:0 0 6px}
   .eventos .cambio b{color:#7dd3fc}
   tr.nueva td{background:#14532d55}
   .nota{color:var(--suave);font-size:12px}
+  .leyenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;margin-top:4px}
+  .leyenda span{display:flex;align-items:center;gap:5px}
+  .leyenda i{width:12px;height:12px;border-radius:3px;display:inline-block}
+  .graficas{display:flex;flex-direction:column;gap:14px}
   #aviso{position:fixed;bottom:16px;right:16px;background:#7f1d1d;color:#fff;padding:10px 14px;border-radius:8px;display:none;z-index:20;max-width:420px}
 </style>
 </head>
@@ -66,7 +73,7 @@
 <div id="login">
   <form onsubmit="entrar(event)">
     <h2>BoliviaDistribucion</h2>
-    <p>Panel de monitoreo de nodos. Solo trabajadores registrados en el nodo central (La Paz).</p>
+    <p>Monitoreo de las bases de datos. Solo trabajadores registrados en la base de datos central (La Paz).</p>
     <label>Usuario<input id="lu" autocomplete="username" required></label>
     <label>Clave<input id="lc" type="password" autocomplete="current-password" required></label>
     <div id="loginError"></div>
@@ -75,7 +82,7 @@
 </div>
 
 <header>
-  <h1>Sistema Logistico Nacional - Panel de nodos</h1>
+  <h1>Sistema Logistico Nacional - Monitoreo de bases de datos</h1>
   <span class="resumen" id="resumen">-</span>
   <span class="nota" id="actualizado"></span>
   <span class="usuario" id="usuario"></span>
@@ -84,39 +91,52 @@
 
 <main>
   <section>
-    <h2>Topologia de la red distribuida</h2>
-    <svg id="mapa" viewBox="0 0 400 330" width="100%"></svg>
-    <p class="nota">Linea verde: enlace activo con el nodo central (replicacion del catalogo y FDW).
-       Linea roja punteada: el nodo no responde.</p>
+    <h2>Mapa de las bases de datos</h2>
+    <svg id="mapa" viewBox="0 0 380 395" width="100%"></svg>
+    <div class="leyenda">
+      <span><i style="background:#22c55e"></i>Activa</span>
+      <span><i style="background:#ef4444"></i>Inactiva</span>
+      <span><i style="background:#94a3b8;border-radius:50%;width:8px;height:8px"></i>Departamento que atiende</span>
+    </div>
+    <p class="nota">Las lineas unen cada base de datos con la central de La Paz (replicacion del catalogo y consultas
+       distribuidas). Verde: enlace activo. Roja punteada: enlace caido. Mapa referencial.</p>
   </section>
 
-  <section>
-    <h2>Eventos en vivo</h2>
-    <div class="eventos" id="eventos"></div>
-  </section>
-
-  <section class="ancho">
-    <h2>Nodos</h2>
-    <div class="nodos" id="nodos"></div>
-    <p class="nota">Cortar red = se desconecta el contenedor de la red (como desenchufar el cable).
-       Apagar = se detiene el servidor PostgreSQL. Solo se pueden simular caidas de los nodos que corren en esta computadora.</p>
-  </section>
-
-  <section class="ancho">
-    <h2>Actividad en vivo de las bases de datos</h2>
-    <p class="nota">Cualquier cambio en cualquier nodo aparece aqui en unos segundos: ventas, traspasos, precios,
-       o modificaciones hechas desde pgAdmin, DBeaver o PowerShell.</p>
-    <div class="dos">
-      <div><h3 class="sub">Modificaciones detectadas</h3><div class="eventos" id="cambios"></div></div>
-      <div><h3 class="sub">Ultimas ventas del pais (6 nodos)</h3>
-        <table><thead><tr><th>Fecha</th><th>Depto</th><th>Venta</th><th>Cliente</th><th>Total Bs</th></tr></thead>
-        <tbody id="ultimas"></tbody></table></div>
+  <section class="graficas">
+    <div>
+      <h2>Operaciones por segundo (en vivo)</h2>
+      <svg id="gOps" viewBox="0 0 640 210" width="100%"></svg>
+      <div class="leyenda" id="leyOps"></div>
+      <p class="nota">Filas insertadas, modificadas o borradas por segundo en cada base de datos (ultimos 3 minutos).
+         Un pico indica ventas, traspasos o cambios hechos desde VS Code, pgAdmin o PowerShell.</p>
+    </div>
+    <div>
+      <h2>Registros por base de datos</h2>
+      <svg id="gReg" viewBox="0 0 640 190" width="100%"></svg>
     </div>
   </section>
 
   <section class="ancho">
-    <h2>Conexiones activas por nodo</h2>
-    <table><thead><tr><th>Nodo</th><th>Tipo</th><th>Detalle</th><th>IP de origen</th><th>Estado</th><th>Cant.</th></tr></thead>
+    <h2>Bases de datos</h2>
+    <div class="bds" id="bds"></div>
+    <p class="nota">Cortar red = se desconecta la base de datos de la red (como desenchufar el cable).
+       Apagar = se detiene el servidor PostgreSQL. Solo se pueden simular caidas de las bases de datos que corren en esta computadora.</p>
+  </section>
+
+  <section class="ancho">
+    <h2>Actividad en vivo</h2>
+    <div class="tres">
+      <div><h3 class="sub">Modificaciones detectadas</h3><div class="eventos" id="cambios"></div></div>
+      <div><h3 class="sub">Ultimas ventas del pais</h3>
+        <table><thead><tr><th>Fecha</th><th>Depto</th><th>Venta</th><th>Cliente</th><th>Total Bs</th></tr></thead>
+        <tbody id="ultimas"></tbody></table></div>
+      <div><h3 class="sub">Eventos del sistema</h3><div class="eventos" id="eventos"></div></div>
+    </div>
+  </section>
+
+  <section class="ancho">
+    <h2>Conexiones activas por base de datos</h2>
+    <table><thead><tr><th>Base de datos</th><th>Tipo</th><th>Detalle</th><th>IP de origen</th><th>Estado</th><th>Cant.</th></tr></thead>
     <tbody id="conexiones"></tbody></table>
   </section>
 
@@ -144,12 +164,12 @@
       <label>Usuario<input id="wu" required style="width:110px"></label>
       <label>Nombre completo<input id="wn" style="width:220px"></label>
       <label>Rol<select id="wr"><option>OPERADOR</option><option>COORDINADOR</option><option>ANALISTA</option><option>ADMIN</option></select></label>
-      <label>Nodo<select id="wnodo"><option value="">-</option></select></label>
+      <label>Base de datos<select id="wnodo"><option value="">-</option></select></label>
       <label>IP permitida (opcional)<input id="wip" placeholder="ej. 100.64.0.5" style="width:140px"></label>
       <label>Clave (nueva)<input id="wc" type="password" style="width:120px"></label>
       <button class="primario" type="submit">Guardar</button>
     </form>
-    <table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Nodo</th><th>IP permitida</th><th>Ultimo acceso</th><th>Estado</th><th></th></tr></thead>
+    <table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Base de datos</th><th>IP permitida</th><th>Ultimo acceso</th><th>Estado</th><th></th></tr></thead>
     <tbody id="trabajadores"></tbody></table>
   </section>
 
@@ -163,11 +183,37 @@
 
 <script>
 const DEPTOS = {1:"LP",2:"SC",3:"CB",4:"TJ",5:"OR",6:"BE"};
-const POS = {1:[200,160],2:[330,250],3:[200,290],4:[70,250],5:[70,70],6:[330,70]};
+const NOMBRE = {1:"La Paz",2:"Santa Cruz",3:"Cochabamba",4:"Tarija",5:"Oruro",6:"Beni"};
+const COLOR  = {1:"#60a5fa",2:"#f472b6",3:"#fbbf24",4:"#a78bfa",5:"#fb923c",6:"#2dd4bf"};
+// Ubicacion de cada base de datos (longitud, latitud) y de su etiqueta [dx, dy, alineacion]
+const CIUDAD = {
+  1:{c:[-68.15,-16.50], e:[0,-14,"middle"]},
+  2:{c:[-63.18,-17.78], e:[12,-2,"start"]},
+  3:{c:[-66.16,-17.39], e:[4,20,"start"]},
+  4:{c:[-64.73,-21.53], e:[0,20,"middle"]},
+  5:{c:[-67.11,-17.97], e:[-13,8,"end"]},
+  6:{c:[-64.90,-14.83], e:[0,-14,"middle"]},
+};
+// Departamentos que atiende una base de datos fuera de su ciudad
+const ATIENDE = [
+  {bd:4, n:"Sucre (CH)",   c:[-65.26,-19.05], e:[8,4,"start"]},
+  {bd:5, n:"Potosi (PO)",  c:[-65.75,-19.58], e:[0,15,"middle"]},
+  {bd:6, n:"Cobija (PA)",  c:[-68.77,-11.03], e:[8,4,"start"]},
+];
+// Contorno simplificado de Bolivia (longitud, latitud)
+const BORDE = [[-69.57,-10.95],[-68.0,-10.7],[-66.6,-9.9],[-65.4,-9.7],[-65.3,-10.9],[-64.3,-12.5],[-63.0,-12.8],
+  [-62.1,-13.2],[-61.0,-13.5],[-60.5,-13.8],[-60.2,-15.1],[-60.2,-16.3],[-58.3,-16.3],[-58.4,-17.3],[-57.5,-18.2],
+  [-57.8,-19.0],[-58.2,-19.8],[-59.1,-19.3],[-61.7,-19.6],[-62.3,-20.5],[-62.6,-22.2],[-63.9,-22.0],[-64.4,-22.8],
+  [-65.0,-22.1],[-66.3,-21.8],[-67.2,-22.8],[-67.9,-22.8],[-68.2,-21.5],[-68.8,-20.4],[-68.4,-19.4],[-69.1,-18.9],
+  [-69.5,-17.6],[-69.0,-16.7],[-69.4,-15.6],[-68.9,-14.2],[-68.9,-12.9],[-68.7,-12.5]];
+const proy = ([lon,lat]) => [20 + (lon+70)*27, 15 + (-lat-9.5)*27];
+
 let datos = null, consolaLineas = -1;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const clase = e => e.replace(" ", "_");
+const num = n => Number(n).toLocaleString("es-BO");
+const activa = n => n && n.estado === "EN LINEA";
+const MOTIVO = {"APAGADO":"servidor apagado","RED CORTADA":"sin conexion de red","CAIDO":"no responde"};
 
 function aviso(t){ const a=document.getElementById("aviso"); a.textContent=t; a.style.display="block";
   clearTimeout(aviso.t); aviso.t=setTimeout(()=>a.style.display="none",5000); }
@@ -217,76 +263,141 @@ function editar(u){
   wu.scrollIntoView({behavior:"smooth", block:"center"});
 }
 
-function dibujarMapa(nodos){
-  const porId = Object.fromEntries(nodos.map(n=>[n.id,n]));
-  let s = "";
-  for (let i=2;i<=6;i++){
-    const [x1,y1]=POS[1],[x2,y2]=POS[i];
-    const bien = porId[1]?.estado==="EN LINEA" && porId[i]?.estado==="EN LINEA";
-    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${bien?"#22c55e":"#ef4444"}" stroke-width="3" ${bien?"":'stroke-dasharray="6 6"'}/>`;
+// ------------------------------------------------------------------ Mapa
+function dibujarMapa(bds){
+  const porId = Object.fromEntries(bds.map(n=>[n.id,n]));
+  let s = `<polygon points="${BORDE.map(p=>proy(p).join(",")).join(" ")}" fill="#13213a" stroke="#475569" stroke-width="1.5"/>`;
+  s += `<text x="300" y="380" style="fill:#475569;font-size:13px;font-weight:700">BOLIVIA</text>`;
+  for (const a of ATIENDE){                       // departamentos atendidos por otra ciudad
+    const [x1,y1]=proy(CIUDAD[a.bd].c), [x2,y2]=proy(a.c);
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#64748b" stroke-dasharray="2 3"/>`;
+    s += `<circle cx="${x2}" cy="${y2}" r="3.5" fill="#94a3b8"/>`;
+    s += `<text x="${x2+a.e[0]}" y="${y2+a.e[1]}" text-anchor="${a.e[2]}" style="fill:#94a3b8;font-size:10px">${a.n}</text>`;
   }
-  for (const n of nodos){
-    const [x,y]=POS[n.id];
-    const color = n.estado==="EN LINEA" ? "#22c55e" : (n.estado==="APAGADO" ? "#64748b" : "#ef4444");
-    s += `<circle cx="${x}" cy="${y}" r="${n.id===1?34:28}" fill="#0b1220" stroke="${color}" stroke-width="4"/>`;
-    s += `<text x="${x}" y="${y-2}" text-anchor="middle" font-weight="700">${esc(n.depto)}</text>`;
-    s += `<text x="${x}" y="${y+14}" text-anchor="middle" style="fill:${color};font-size:10px">${esc(n.estado)}</text>`;
+  const [cx,cy] = proy(CIUDAD[1].c);
+  for (let i=2;i<=6;i++){                         // enlaces con la central
+    const [x,y]=proy(CIUDAD[i].c), bien = activa(porId[1]) && activa(porId[i]);
+    s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${bien?"#22c55e":"#ef4444"}" stroke-width="2.5" opacity=".8" ${bien?"":'stroke-dasharray="6 5"'}/>`;
+  }
+  for (let i=1;i<=6;i++){
+    const n = porId[i], ok = activa(n), color = ok ? "#22c55e" : "#ef4444";
+    const [x,y]=proy(CIUDAD[i].c), [dx,dy,al]=CIUDAD[i].e;
+    if (ok) s += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="${color}" stroke-width="2"><animate attributeName="r" values="9;17;9" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0;.8" dur="2s" repeatCount="indefinite"/></circle>`;
+    s += `<circle cx="${x}" cy="${y}" r="${i===1?10:8}" fill="${color}" stroke="#0b1220" stroke-width="2"/>`;
+    const y1 = dy < 0 ? y+dy-12 : y+dy, y2 = y1 + 12;
+    s += `<text x="${x+dx}" y="${y1}" text-anchor="${al}" font-weight="700">BD ${NOMBRE[i]}${i===1?" (central)":""}</text>`;
+    s += `<text x="${x+dx}" y="${y2}" text-anchor="${al}" style="fill:${color};font-size:10px;font-weight:700">${ok?"ACTIVA":"INACTIVA"}</text>`;
   }
   document.getElementById("mapa").innerHTML = s;
+}
+
+// ------------------------------------------------------------------ Graficas
+function graficaOperaciones(hist){
+  const W=640, H=210, iz=44, de=10, ar=10, ab=26, ancho=W-iz-de, alto=H-ar-ab;
+  const n = Math.max(hist.length, 2);
+  let max = 5;
+  for (const p of hist) for (const v of Object.values(p.ops)) max = Math.max(max, v);
+  max = Math.ceil(max*1.15);
+  const X = i => iz + ancho*i/(n-1), Y = v => ar + alto*(1 - v/max);
+  let s = "";
+  for (let k=0;k<=4;k++){
+    const v = max*k/4, y = Y(v);
+    s += `<line x1="${iz}" y1="${y}" x2="${W-de}" y2="${y}" stroke="#334155"/>`;
+    s += `<text x="${iz-6}" y="${y+4}" text-anchor="end" style="fill:#94a3b8;font-size:10px">${Math.round(v)}</text>`;
+  }
+  if (hist.length){
+    s += `<text x="${iz}" y="${H-8}" style="fill:#94a3b8;font-size:10px">${hist[0].hora}</text>`;
+    s += `<text x="${W-de}" y="${H-8}" text-anchor="end" style="fill:#94a3b8;font-size:10px">${hist[hist.length-1].hora}</text>`;
+  }
+  const ley = [];
+  for (let id=1; id<=6; id++){
+    let d = "", pluma = false;
+    hist.forEach((p,i) => {
+      const v = p.ops[id];
+      if (v === undefined || v === null){ pluma = false; return; }   // base inactiva: la linea se corta
+      d += `${pluma?"L":"M"}${X(i).toFixed(1)},${Y(v).toFixed(1)} `; pluma = true;
+    });
+    if (d) s += `<path d="${d}" fill="none" stroke="${COLOR[id]}" stroke-width="2" stroke-linejoin="round"/>`;
+    const ult = hist.length ? hist[hist.length-1].ops[id] : undefined;
+    ley.push(`<span><i style="background:${COLOR[id]}"></i>${NOMBRE[id]}: <b>${ult===undefined?"-":ult}</b>/s</span>`);
+  }
+  document.getElementById("gOps").innerHTML = s;
+  document.getElementById("leyOps").innerHTML = ley.join("");
+}
+
+function graficaRegistros(bds){
+  const W=640, fila=29, iz=110, de=110, ancho=W-iz-de;
+  const max = Math.max(1, ...bds.map(n => n.total_registros || 0));
+  let s = "";
+  for (let id=1; id<=6; id++){
+    const n = bds.find(x=>x.id===id), y = 6 + (id-1)*fila, ok = activa(n);
+    const v = ok ? n.total_registros : 0, w = ok ? Math.max(2, ancho*v/max) : 0;
+    s += `<text x="${iz-8}" y="${y+15}" text-anchor="end">${NOMBRE[id]}</text>`;
+    s += `<rect x="${iz}" y="${y+2}" width="${ancho}" height="18" rx="4" fill="#0b1220"/>`;
+    if (ok) s += `<rect x="${iz}" y="${y+2}" width="${w.toFixed(1)}" height="18" rx="4" fill="${COLOR[id]}"/>`;
+    s += `<text x="${ok?iz+w+8:iz+8}" y="${y+15}" style="fill:${ok?"#fff":"#fca5a5"};font-weight:700">${ok?num(v)+" registros":"INACTIVA"}</text>`;
+  }
+  document.getElementById("gReg").innerHTML = s;
+}
+
+// ------------------------------------------------------------------ Tarjetas de cada base de datos
+function tarjeta(n){
+  const ok = activa(n), est = ok ? "ACTIVA" : "INACTIVA";
+  const dis = !(n.puede && n.local);
+  const titulo = !n.puede ? "Su rol no puede controlar esta base de datos" : (!n.local ? "Esta base de datos corre en otra computadora" : "");
+  let cuerpo;
+  if (ok){
+    const max = Math.max(1, ...n.registros.map(r=>r.cantidad));
+    cuerpo = `<table class="reg">${n.registros.map(r=>`<tr><td>${esc(r.tabla)}</td>
+      <td style="width:35%"><div class="barra"><i style="width:${(100*r.cantidad/max).toFixed(1)}%;background:${COLOR[n.id]}"></i></div></td>
+      <td class="n">${num(r.cantidad)}</td></tr>`).join("")}
+      <tr class="total"><td>Total</td><td></td><td class="n">${num(n.total_registros)}</td></tr></table>`;
+  } else {
+    cuerpo = `<div class="err">Inactiva: ${MOTIVO[n.estado] || "no responde"}. Los registros no se pueden leer.</div>`;
+  }
+  return `<div class="bd ${est}" style="border-top-color:${COLOR[n.id]}">
+    <h3>BD ${esc(NOMBRE[n.id])} <span class="chip ${est}">${est}</span></h3>
+    <div class="rol">${esc(n.rol)}</div>
+    <div class="resp">Responsable: <b>${esc(n.responsable)}</b></div>
+    ${cuerpo}
+    <div class="botones" title="${titulo}">
+      <button class="peligro" ${dis||n.estado!=="EN LINEA"?"disabled":""} onclick="accion('${n.contenedor}','cortar')">Cortar red</button>
+      <button class="bien" ${dis||n.estado!=="RED CORTADA"?"disabled":""} onclick="accion('${n.contenedor}','reconectar')">Reconectar</button>
+      <button class="peligro" ${dis||n.estado==="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','apagar')">Apagar</button>
+      <button class="bien" ${dis||n.estado!=="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','encender')">Encender</button>
+    </div></div>`;
 }
 
 function pintar(d){
   datos = d;
   const u = d.usuario;
-  document.getElementById("usuario").textContent = `${u.nombre} - ${u.rol}${u.nodo?" (nodo "+u.nodo+")":""}`;
-  const enLinea = d.nodos.filter(n=>n.estado==="EN LINEA").length;
+  document.getElementById("usuario").textContent = `${u.nombre} - ${u.rol}${u.nodo?" (BD "+NOMBRE[u.nodo]+")":""}`;
+  const activas = d.nodos.filter(activa).length;
   const r = document.getElementById("resumen");
-  r.textContent = `${enLinea}/6 nodos en linea`; r.style.color = enLinea===6 ? "#86efac" : "#fca5a5";
+  r.textContent = `${activas}/6 bases de datos activas`; r.style.color = activas===6 ? "#86efac" : "#fca5a5";
   document.getElementById("actualizado").textContent = d.actualizado ? "actualizado " + d.actualizado : "";
+
   dibujarMapa(d.nodos);
+  graficaOperaciones(d.historial || []);
+  graficaRegistros(d.nodos);
+  document.getElementById("bds").innerHTML = d.nodos.map(tarjeta).join("");
 
-  document.getElementById("nodos").innerHTML = d.nodos.map(n => {
-    const loc = n.local, dis = !(n.puede && loc);
-    const titulo = !n.puede ? "Su rol no puede controlar este nodo" : (!loc ? "Este nodo corre en otra computadora" : "");
-    return `<div class="nodo ${clase(n.estado)}">
-      <h3>Nodo ${n.id} - ${esc(n.depto)} <span class="chip ${clase(n.estado)}">${esc(n.estado)}</span></h3>
-      <div class="rol">${esc(n.rol)}</div>
-      <div class="datos">
-        <span>Responsable</span><b>${esc(n.responsable)}</b>
-        <span>Direccion</span><b>${esc(n.direccion)}</b>
-        <span>Ubicacion</span><b>${esc(n.ubicacion)}</b>
-        ${n.ok ? `<span>Ventas</span><b>${n.ventas.toLocaleString("es-BO")}</b>
-        <span>Clientes</span><b>${n.clientes.toLocaleString("es-BO")}</b>
-        <span>Productos (catalogo)</span><b>${n.productos}</b>
-        <span>2PC preparadas</span><b style="color:${n.preparadas?"#fbbf24":"#fff"}">${n.preparadas}</b>
-        <span>Latencia</span><b>${n.ms} ms</b>` : ""}
-      </div>
-      ${n.ok ? "" : `<div class="err">${esc(n.error||"")}</div>`}
-      <div class="botones" title="${titulo}">
-        <button class="peligro" ${dis||n.estado!=="EN LINEA"?"disabled":""} onclick="accion('${n.contenedor}','cortar')">Cortar red</button>
-        <button class="bien" ${dis||n.estado!=="RED CORTADA"?"disabled":""} onclick="accion('${n.contenedor}','reconectar')">Reconectar</button>
-        <button class="peligro" ${dis||n.estado==="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','apagar')">Apagar</button>
-        <button class="bien" ${dis||n.estado!=="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','encender')">Encender</button>
-      </div></div>`;
-  }).join("");
-
-  document.getElementById("cambios").innerHTML = d.cambios.length ? d.cambios.map(c=>`<div class="cambio">[${c.hora}] <b>Nodo ${c.nodo} - ${esc(c.depto)}</b>: ${c.partes.map(p=>esc(p.tabla)+" "+esc(p.detalle)).join(" | ")}</div>`).join("")
+  document.getElementById("cambios").innerHTML = d.cambios.length ? d.cambios.map(c=>`<div class="cambio">[${c.hora}] <b>BD ${esc(NOMBRE[c.nodo])}</b>: ${c.partes.map(p=>esc(p.tabla)+" "+esc(p.detalle)).join(" | ")}</div>`).join("")
     : '<div class="INFO">Sin cambios todavia. Registra una venta o cambia un precio y aparecera aqui.</div>';
   const hace = Date.now() - 60000;
   document.getElementById("ultimas").innerHTML = d.ultimas_ventas.map(v=>`<tr class="${new Date(v.orden).getTime()>hace?"nueva":""}"><td>${esc(v.fecha)}</td><td>${esc(v.depto)}</td><td>${v.id}</td><td>${esc(v.cliente)}</td><td>${v.total.toLocaleString("es-BO",{minimumFractionDigits:2})}</td></tr>`).join("");
-  document.getElementById("eventos").innerHTML = d.eventos.map(e=>`<div class="${e.tipo}">[${e.hora}] ${esc(e.texto)}</div>`).join("");
+  document.getElementById("eventos").innerHTML = d.eventos.map(e=>`<div class="${e.tipo}">[${e.hora}] ${esc(e.texto.replace(/Nodo (\d) - [^:]+:/, (m,i)=>"BD "+NOMBRE[i]+":").replace(/EN LINEA/g,"ACTIVA"))}</div>`).join("");
 
   const filas = [];
   for (const n of d.nodos){
-    if (!n.ok){ filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td colspan="5" class="DENEGADO">Sin conexion: ${esc(n.estado)}</td></tr>`); continue; }
-    if (!n.conexiones.length) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td colspan="5" class="INFO">sin conexiones externas</td></tr>`);
-    for (const c of n.conexiones) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td>${esc(c.tipo)}</td><td>${esc(c.detalle)}</td><td>${esc(c.ip)}</td><td>${esc(c.estado)}</td><td>${c.cantidad}</td></tr>`);
-    const lp = n.replicacion || [];
-    for (const rr of lp) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td>Suscripcion</td><td>${esc(rr.suscriptor)}</td><td>-</td><td>${esc(rr.estado||"DESCONECTADA")}</td><td>${rr.pendiente} bytes pend.</td></tr>`);
+    const nom = "BD " + esc(NOMBRE[n.id]);
+    if (!activa(n)){ filas.push(`<tr><td>${nom}</td><td colspan="5" class="DENEGADO">Inactiva: ${esc(MOTIVO[n.estado]||n.estado)}</td></tr>`); continue; }
+    if (!n.conexiones.length) filas.push(`<tr><td>${nom}</td><td colspan="5" class="INFO">sin conexiones externas</td></tr>`);
+    for (const c of n.conexiones) filas.push(`<tr><td>${nom}</td><td>${esc(c.tipo)}</td><td>${esc(c.detalle)}</td><td>${esc(c.ip)}</td><td>${esc(c.estado)}</td><td>${c.cantidad}</td></tr>`);
+    for (const rr of (n.replicacion || [])) filas.push(`<tr><td>${nom}</td><td>Suscripcion</td><td>${esc(rr.suscriptor)}</td><td>-</td><td>${esc(rr.estado||"DESCONECTADA")}</td><td>${rr.pendiente} bytes pend.</td></tr>`);
   }
   document.getElementById("conexiones").innerHTML = filas.join("");
 
-  const sec = document.getElementById("secTraspaso");
   btnTraspaso.disabled = !d.puede_traspasar || d.traspaso.activo;
   btnRecuperar.disabled = !d.puede_traspasar || d.traspaso.activo;
   document.getElementById("tTitulo").textContent = d.traspaso.titulo ? `${d.traspaso.activo?"EN CURSO":"Ultimo"}: ${d.traspaso.titulo} (inicio ${d.traspaso.inicio})` : (d.puede_traspasar?"":"Su rol no puede ejecutar traspasos (solo ADMIN o COORDINADOR).");
@@ -299,7 +410,7 @@ function pintar(d){
   document.getElementById("secTrabajadores").classList.toggle("oculto", !adm);
   document.getElementById("secAccesos").classList.toggle("oculto", !(adm || u.rol==="ANALISTA"));
   document.getElementById("trabajadores").innerHTML = d.trabajadores.map(t=>`<tr>
-    <td>${esc(t.usuario)}</td><td>${esc(t.nombre)}</td><td>${esc(t.rol)}</td><td>${t.nodo?t.nodo+" - "+DEPTOS[t.nodo]:"-"}</td>
+    <td>${esc(t.usuario)}</td><td>${esc(t.nombre)}</td><td>${esc(t.rol)}</td><td>${t.nodo?"BD "+NOMBRE[t.nodo]:"-"}</td>
     <td>${esc(t.ip||"cualquiera")}</td><td>${esc(t.ultimo)}</td>
     <td class="${t.activo?"PERMITIDO":"DENEGADO"}">${t.activo?"ACTIVO":"DE BAJA"}</td>
     <td><button onclick="editar('${esc(t.usuario)}')">Editar</button> <button onclick="altaBaja('${esc(t.usuario)}')">${t.activo?"Dar de baja":"Reactivar"}</button></td></tr>`).join("");
@@ -312,7 +423,7 @@ async function refrescar(){
 }
 
 for (const [n,d] of Object.entries(DEPTOS)){
-  to.add(new Option(d+" (nodo "+n+")", d)); td.add(new Option(d+" (nodo "+n+")", d)); wnodo.add(new Option(n+" - "+d, n));
+  to.add(new Option("BD " + NOMBRE[n], d)); td.add(new Option("BD " + NOMBRE[n], d)); wnodo.add(new Option("BD " + NOMBRE[n], n));
 }
 to.value="SC"; td.value="BE";
 refrescar(); setInterval(refrescar, 2000);
