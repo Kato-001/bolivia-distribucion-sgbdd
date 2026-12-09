@@ -26,6 +26,7 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | [docs/USAR_DESDE_VSCODE.md](docs/USAR_DESDE_VSCODE.md) | **Trabajar desde VS Code:** conexiones SQLTools a los 6 nodos, consultas listas por nodo y comandos como tareas |
 | [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md) | **Página web de monitoreo y control de acceso:** registro de trabajadores, roles, auditoría y simulación de caídas desde el navegador |
 | [docs/MODO_RED.md](docs/MODO_RED.md) | **Modo red:** cada nodo en la laptop de un integrante, conectadas por VPN, con monitor en vivo de nodos caídos |
+| [docs/diagramas/](docs/diagramas/) | **Modelos en Enterprise Architect:** esquema global, modelos físicos (La Paz y regional), seguridad y despliegue (`BoliviaDistribucion.qea` + PNG). Se regeneran con `generar_diagramas_ea.ps1` con EA abierto |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
 **Inicio rápido** (si ya tienes Docker Desktop abierto):

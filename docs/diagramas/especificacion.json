@@ -1,0 +1,2341 @@
+{
+ "paquetes": [
+  {
+   "nombre": "1. Modelo logico - Esquema global",
+   "diagrama": "Esquema global de la base de datos distribuida",
+   "imagen": "01_esquema_global.png",
+   "tipo": "tablas",
+   "tablas": [
+    {
+     "nombre": "productos_catalogo",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "codigo_barras",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "120",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "descripcion",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "precio_unitario",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "categoria",
+       "tipo": "varchar",
+       "largo": "50",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "clientes_datos_generales",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nit_ci",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "razon_social",
+       "tipo": "varchar",
+       "largo": "150",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "telefono",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "clientes_financiero",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "limite_credito",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "saldo_pendiente",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "calificacion_riesgo",
+       "tipo": "varchar",
+       "largo": "1",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "estado_credito",
+       "tipo": "varchar",
+       "largo": "15",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "ventas",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_empleado",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "total_bs",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "detalle_venta",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_detalle",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "precio_aplicado",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "subtotal",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "almacenes",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre_almacen",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "inventario",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "stock_actual",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "stock_minimo",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    }
+   ],
+   "fks": [
+    {
+     "de": "ventas",
+     "a": "clientes_datos_generales",
+     "cols": [
+      "id_cliente"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "ventas",
+     "cols": [
+      "id_venta"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "almacenes",
+     "cols": [
+      "id_almacen"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "clientes_financiero",
+     "a": "clientes_datos_generales",
+     "cols": [
+      "id_cliente"
+     ],
+     "uno_a_uno": true
+    }
+   ],
+   "notas": [
+    "Esquema global: 7 relaciones. CLIENTES se divide verticalmente en CLIENTES_DATOS_GENERALES (FC1, en cada nodo) y CLIENTES_FINANCIERO (FC2, solo La Paz): CLIENTES = FC1 JOIN FC2 por id_cliente."
+   ]
+  },
+  {
+   "nombre": "2. Modelo fisico - Nodo central La Paz",
+   "diagrama": "Modelo fisico PostgreSQL 16 - Nodo 1 La Paz (central)",
+   "imagen": "02_fisico_lapaz.png",
+   "tipo": "tablas",
+   "tablas": [
+    {
+     "nombre": "accesos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_acceso",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "usuario",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ip",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "equipo",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "accion",
+       "tipo": "varchar",
+       "largo": "120",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "resultado",
+       "tipo": "varchar",
+       "largo": "10",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "motivo",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "almacenes",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre_almacen",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "clientes_datos_generales",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nit_ci",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "razon_social",
+       "tipo": "varchar",
+       "largo": "150",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "telefono",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "clientes_financiero",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "limite_credito",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "saldo_pendiente",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "calificacion_riesgo",
+       "tipo": "varchar",
+       "largo": "1",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "estado_credito",
+       "tipo": "varchar",
+       "largo": "15",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "configuracion_global",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "clave",
+       "tipo": "varchar",
+       "largo": "50",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "valor",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "fecha",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "coordinador_2pc_log",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "gid",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "origen",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "destino",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "estado",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "detalle",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "creado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "actualizado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "departamentos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "detalle_venta",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_detalle",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "precio_aplicado",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "subtotal",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "inventario",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "stock_actual",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "stock_minimo",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "nodo_info",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamentos",
+       "tipo": "text[]",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_base",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ventas_a_generar",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "productos_catalogo",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "codigo_barras",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "120",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "descripcion",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "precio_unitario",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "categoria",
+       "tipo": "varchar",
+       "largo": "50",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "trabajadores",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "usuario",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "clave_hash",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "rol",
+       "tipo": "varchar",
+       "largo": "15",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "ip_permitida",
+       "tipo": "varchar",
+       "largo": "45",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "activo",
+       "tipo": "boolean",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "creado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ultimo_acceso",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "traspasos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_traspaso",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "gid",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "tipo",
+       "tipo": "varchar",
+       "largo": "10",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_contraparte",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "ventas",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_empleado",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "total_bs",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    }
+   ],
+   "fks": [
+    {
+     "de": "almacenes",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "clientes_datos_generales",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "ventas",
+     "cols": [
+      "id_venta"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "almacenes",
+     "cols": [
+      "id_almacen"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "traspasos",
+     "a": "almacenes",
+     "cols": [
+      "id_almacen"
+     ]
+    },
+    {
+     "de": "ventas",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "ventas",
+     "a": "clientes_datos_generales",
+     "cols": [
+      "id_cliente"
+     ]
+    }
+   ],
+   "notas": [
+    "Nodo 1 - La Paz (central): fragmentos FV1, FC1-LP y FC2 (clientes_financiero), catalogo MAESTRO (publicacion pub_catalogo), bitacora del coordinador 2PC, registro de trabajadores y auditoria (accesos).\nVistas distribuidas (postgres_fdw): ventas_nacionales = FV1 U FV2 U ... U FV6, clientes_completos = FC1 JOIN FC2, inventario_nacional, detalle_venta_nacional."
+   ]
+  },
+  {
+   "nombre": "3. Modelo fisico - Nodo regional",
+   "diagrama": "Modelo fisico PostgreSQL 16 - Nodo regional (ejemplo: Nodo 2 Santa Cruz)",
+   "imagen": "03_fisico_regional.png",
+   "tipo": "tablas",
+   "tablas": [
+    {
+     "nombre": "almacenes",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre_almacen",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "clientes_datos_generales",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nit_ci",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "razon_social",
+       "tipo": "varchar",
+       "largo": "150",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "telefono",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "direccion",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "departamentos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "detalle_venta",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_detalle",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "precio_aplicado",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "subtotal",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "inventario",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "stock_actual",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "stock_minimo",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "nodo_info",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamentos",
+       "tipo": "text[]",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_base",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ventas_a_generar",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "productos_catalogo",
+     "nota": "Replica de solo lectura (suscripcion al catalogo de La Paz)",
+     "cols": [
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "codigo_barras",
+       "tipo": "varchar",
+       "largo": "20",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "120",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "descripcion",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "precio_unitario",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "12",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "categoria",
+       "tipo": "varchar",
+       "largo": "50",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "traspasos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_traspaso",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "gid",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "tipo",
+       "tipo": "varchar",
+       "largo": "10",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_almacen",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_contraparte",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "ventas",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_venta",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "departamento_id",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_cliente",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_empleado",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "total_bs",
+       "tipo": "numeric",
+       "largo": "",
+       "prec": "14",
+       "esc": "2",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    }
+   ],
+   "fks": [
+    {
+     "de": "almacenes",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "clientes_datos_generales",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "ventas",
+     "cols": [
+      "id_venta"
+     ]
+    },
+    {
+     "de": "detalle_venta",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "almacenes",
+     "cols": [
+      "id_almacen"
+     ]
+    },
+    {
+     "de": "inventario",
+     "a": "productos_catalogo",
+     "cols": [
+      "id_producto"
+     ]
+    },
+    {
+     "de": "traspasos",
+     "a": "almacenes",
+     "cols": [
+      "id_almacen"
+     ]
+    },
+    {
+     "de": "ventas",
+     "a": "departamentos",
+     "cols": [
+      "departamento_id"
+     ]
+    },
+    {
+     "de": "ventas",
+     "a": "clientes_datos_generales",
+     "cols": [
+      "id_cliente"
+     ]
+    }
+   ],
+   "notas": [
+    "Nodos 2 a 6 tienen el mismo esquema; cambia el predicado de fragmentacion (CHECK):\nalmacenes, clientes_datos_generales, ventas: CHECK (departamento_id = 'SC') en Santa Cruz.\nTarija: IN ('TJ','CH'); Oruro: IN ('OR','PO'); Beni: IN ('BE','PA').\nproductos_catalogo: replica total asincrona; un disparador impide modificarla localmente."
+   ]
+  },
+  {
+   "nombre": "4. Seguridad y auditoria",
+   "diagrama": "Registro de trabajadores y control de acceso (solo La Paz)",
+   "imagen": "04_seguridad.png",
+   "tipo": "tablas",
+   "tablas": [
+    {
+     "nombre": "trabajadores",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "usuario",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "nombre",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "clave_hash",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "rol",
+       "tipo": "varchar",
+       "largo": "15",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "nodo_id",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "ip_permitida",
+       "tipo": "varchar",
+       "largo": "45",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "activo",
+       "tipo": "boolean",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "creado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ultimo_acceso",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "accesos",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "id_acceso",
+       "tipo": "bigint",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "fecha_hora",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "usuario",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "ip",
+       "tipo": "varchar",
+       "largo": "200",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "equipo",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "accion",
+       "tipo": "varchar",
+       "largo": "120",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "resultado",
+       "tipo": "varchar",
+       "largo": "10",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "motivo",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      }
+     ]
+    },
+    {
+     "nombre": "coordinador_2pc_log",
+     "nota": "",
+     "cols": [
+      {
+       "nombre": "gid",
+       "tipo": "varchar",
+       "largo": "100",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": true
+      },
+      {
+       "nombre": "origen",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "destino",
+       "tipo": "varchar",
+       "largo": "2",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "id_producto",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "cantidad",
+       "tipo": "integer",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "estado",
+       "tipo": "varchar",
+       "largo": "30",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "detalle",
+       "tipo": "text",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": false,
+       "pk": false
+      },
+      {
+       "nombre": "creado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      },
+      {
+       "nombre": "actualizado",
+       "tipo": "timestamp",
+       "largo": "",
+       "prec": "",
+       "esc": "",
+       "nn": true,
+       "pk": false
+      }
+     ]
+    }
+   ],
+   "fks": [
+    {
+     "de": "accesos",
+     "a": "trabajadores",
+     "cols": [
+      "usuario"
+     ],
+     "logica": true
+    }
+   ],
+   "funciones": [
+    {
+     "nombre": "verificar_acceso",
+     "firma": "(p_usuario, p_clave, p_ips text[], p_equipo, p_accion)",
+     "retorno": "TABLE",
+     "nota": "Valida que el trabajador exista, este activo, la clave (crypt/bcrypt) y la IP. Siempre registra el intento en accesos.",
+     "usa": [
+      "trabajadores",
+      "accesos"
+     ]
+    },
+    {
+     "nombre": "registrar_evento",
+     "firma": "(p_usuario, p_ip, p_equipo, p_accion, p_resultado, p_motivo)",
+     "retorno": "void",
+     "nota": "Registra en accesos las acciones criticas (cortar nodo, traspaso, venta...).",
+     "usa": [
+      "accesos"
+     ]
+    }
+   ],
+   "notas": [
+    "Roles: ADMIN, OPERADOR (de un nodo), COORDINADOR (2PC), ANALISTA (lectura). La clave se guarda cifrada con crypt(clave, gen_salt('bf')) de pgcrypto."
+   ]
+  },
+  {
+   "nombre": "5. Despliegue y distribucion de fragmentos",
+   "diagrama": "Topologia del SGBDD y asignacion de fragmentos",
+   "imagen": "05_despliegue.png",
+   "tipo": "despliegue",
+   "nodos": [
+    {
+     "id": "OR",
+     "nombre": "Nodo 5 - Oruro (sub-nodo Occidente)",
+     "est": "PostgreSQL 16",
+     "x": 380,
+     "y": 180,
+     "nx": 40,
+     "ny": 180,
+     "nota": "FV5: ventas OR, PO\nFC1-5: clientes OR, PO\nAlmacenes e inventario OR, PO\nReplica del catalogo"
+    },
+    {
+     "id": "CO",
+     "nombre": "Coordinador 2PC (Python 3.12 + psycopg)",
+     "est": "contenedor Docker",
+     "x": 1180,
+     "y": 780,
+     "nx": 1520,
+     "ny": 780,
+     "nota": "PREPARE TRANSACTION -> votacion\nCOMMIT / ROLLBACK PREPARED\nBitacora en La Paz (presumed abort)"
+    },
+    {
+     "id": "SC",
+     "nombre": "Nodo 2 - Santa Cruz",
+     "est": "PostgreSQL 16",
+     "x": 1180,
+     "y": 180,
+     "nx": 1520,
+     "ny": 180,
+     "nota": "FV2: ventas SC\nFC1-2: clientes SC\nAlmacenes e inventario SC\nReplica del catalogo"
+    },
+    {
+     "id": "CB",
+     "nombre": "Nodo 3 - Cochabamba",
+     "est": "PostgreSQL 16",
+     "x": 380,
+     "y": 480,
+     "nx": 40,
+     "ny": 480,
+     "nota": "FV3: ventas CB\nFC1-3: clientes CB\nAlmacenes e inventario CB\nReplica del catalogo"
+    },
+    {
+     "id": "LP",
+     "nombre": "Nodo 1 - La Paz (central)",
+     "est": "PostgreSQL 16",
+     "x": 780,
+     "y": 480,
+     "nx": 780,
+     "ny": 170,
+     "nota": "FV1: ventas LP / FC1-1 y FC2 (financiero)\nCatalogo MAESTRO (pub_catalogo)\nVistas distribuidas (postgres_fdw)\nBitacora 2PC, trabajadores, accesos"
+    },
+    {
+     "id": "BE",
+     "nombre": "Nodo 6 - Beni (sub-nodo Oriente)",
+     "est": "PostgreSQL 16",
+     "x": 1180,
+     "y": 480,
+     "nx": 1520,
+     "ny": 480,
+     "nota": "FV6: ventas BE, PA\nFC1-6: clientes BE, PA\nAlmacenes e inventario BE, PA\nReplica del catalogo"
+    },
+    {
+     "id": "TJ",
+     "nombre": "Nodo 4 - Tarija (sub-nodo Sur)",
+     "est": "PostgreSQL 16",
+     "x": 380,
+     "y": 780,
+     "nx": 40,
+     "ny": 780,
+     "nota": "FV4: ventas TJ, CH\nFC1-4: clientes TJ, CH\nAlmacenes e inventario TJ, CH\nReplica del catalogo"
+    },
+    {
+     "id": "PW",
+     "nombre": "Panel web de monitoreo (:8080)",
+     "est": "contenedor Docker",
+     "x": 780,
+     "y": 1080,
+     "nx": 1120,
+     "ny": 1080,
+     "nota": "Estado de los 6 nodos cada 2 s\nActividad en vivo y conexiones\nLogin contra trabajadores (La Paz)\nSimulacion de caidas (API de Docker)"
+    },
+    {
+     "id": "ET",
+     "nombre": "Estaciones de trabajo",
+     "est": "VS Code / demo.ps1 / navegador",
+     "x": 380,
+     "y": 1080,
+     "nx": 40,
+     "ny": 1080,
+     "nota": "Integrantes conectados por VPN\nSQLTools, pgAdmin o DBeaver\nPuertos 5431-5436 (nodos)"
+    }
+   ],
+   "enlaces": [
+    {
+     "de": "LP",
+     "a": "SC",
+     "texto": "replicacion + fdw"
+    },
+    {
+     "de": "LP",
+     "a": "CB",
+     "texto": "replicacion + fdw"
+    },
+    {
+     "de": "LP",
+     "a": "TJ",
+     "texto": "replicacion + fdw"
+    },
+    {
+     "de": "LP",
+     "a": "OR",
+     "texto": "replicacion + fdw"
+    },
+    {
+     "de": "LP",
+     "a": "BE",
+     "texto": "replicacion + fdw"
+    },
+    {
+     "de": "CO",
+     "a": "LP",
+     "texto": "bitacora 2PC",
+     "dep": true
+    },
+    {
+     "de": "CO",
+     "a": "BE",
+     "texto": "2PC (origen y destino)",
+     "dep": true
+    },
+    {
+     "de": "PW",
+     "a": "LP",
+     "texto": "login y monitoreo",
+     "dep": true
+    },
+    {
+     "de": "ET",
+     "a": "PW",
+     "texto": "HTTP",
+     "dep": true
+    }
+   ],
+   "notas": [
+    "Red bolivia_red (Docker) o VPN en modo red. Cada nodo es un servidor PostgreSQL 16 independiente: no comparten memoria ni disco y se comunican solo por la red."
+   ]
+  }
+ ]
+}
