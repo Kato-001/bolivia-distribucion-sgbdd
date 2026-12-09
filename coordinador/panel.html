@@ -53,6 +53,10 @@
   #loginError{color:#fca5a5;min-height:18px;font-size:13px}
   svg text{fill:var(--texto);font-size:12px;font-family:Segoe UI,Arial}
   .oculto{display:none!important}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media(max-width:1100px){.dos{grid-template-columns:1fr}}
+  h3.sub{font-size:13px;color:var(--suave);margin:0 0 6px}
+  .eventos .cambio b{color:#7dd3fc}
+  tr.nueva td{background:#14532d55}
   .nota{color:var(--suave);font-size:12px}
   #aviso{position:fixed;bottom:16px;right:16px;background:#7f1d1d;color:#fff;padding:10px 14px;border-radius:8px;display:none;z-index:20;max-width:420px}
 </style>
@@ -96,6 +100,18 @@
     <div class="nodos" id="nodos"></div>
     <p class="nota">Cortar red = se desconecta el contenedor de la red (como desenchufar el cable).
        Apagar = se detiene el servidor PostgreSQL. Solo se pueden simular caidas de los nodos que corren en esta computadora.</p>
+  </section>
+
+  <section class="ancho">
+    <h2>Actividad en vivo de las bases de datos</h2>
+    <p class="nota">Cualquier cambio en cualquier nodo aparece aqui en unos segundos: ventas, traspasos, precios,
+       o modificaciones hechas desde pgAdmin, DBeaver o PowerShell.</p>
+    <div class="dos">
+      <div><h3 class="sub">Modificaciones detectadas</h3><div class="eventos" id="cambios"></div></div>
+      <div><h3 class="sub">Ultimas ventas del pais (6 nodos)</h3>
+        <table><thead><tr><th>Fecha</th><th>Depto</th><th>Venta</th><th>Cliente</th><th>Total Bs</th></tr></thead>
+        <tbody id="ultimas"></tbody></table></div>
+    </div>
   </section>
 
   <section class="ancho">
@@ -236,6 +252,7 @@ function pintar(d){
       <h3>Nodo ${n.id} - ${esc(n.depto)} <span class="chip ${clase(n.estado)}">${esc(n.estado)}</span></h3>
       <div class="rol">${esc(n.rol)}</div>
       <div class="datos">
+        <span>Responsable</span><b>${esc(n.responsable)}</b>
         <span>Direccion</span><b>${esc(n.direccion)}</b>
         <span>Ubicacion</span><b>${esc(n.ubicacion)}</b>
         ${n.ok ? `<span>Ventas</span><b>${n.ventas.toLocaleString("es-BO")}</b>
@@ -253,6 +270,10 @@ function pintar(d){
       </div></div>`;
   }).join("");
 
+  document.getElementById("cambios").innerHTML = d.cambios.length ? d.cambios.map(c=>`<div class="cambio">[${c.hora}] <b>Nodo ${c.nodo} - ${esc(c.depto)}</b>: ${c.partes.map(p=>esc(p.tabla)+" "+esc(p.detalle)).join(" | ")}</div>`).join("")
+    : '<div class="INFO">Sin cambios todavia. Registra una venta o cambia un precio y aparecera aqui.</div>';
+  const hace = Date.now() - 60000;
+  document.getElementById("ultimas").innerHTML = d.ultimas_ventas.map(v=>`<tr class="${new Date(v.orden).getTime()>hace?"nueva":""}"><td>${esc(v.fecha)}</td><td>${esc(v.depto)}</td><td>${v.id}</td><td>${esc(v.cliente)}</td><td>${v.total.toLocaleString("es-BO",{minimumFractionDigits:2})}</td></tr>`).join("");
   document.getElementById("eventos").innerHTML = d.eventos.map(e=>`<div class="${e.tipo}">[${e.hora}] ${esc(e.texto)}</div>`).join("");
 
   const filas = [];

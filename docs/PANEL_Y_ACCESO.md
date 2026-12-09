@@ -109,6 +109,7 @@ Se abre `http://localhost:8080`. Pide usuario y clave (los mismos de la tabla). 
 | **Topología** | Mapa con La Paz al centro. Línea verde = enlace activo; roja punteada = nodo caído |
 | **Eventos en vivo** | Cada cambio: `Nodo 6 - Beni: EN LINEA -> RED CORTADA`, quién cortó qué, accesos denegados |
 | **Nodos** | Una tarjeta por nodo: estado, dirección (IP:puerto), ventas, clientes, productos del catálogo, transacciones 2PC preparadas, latencia y los botones de simulación |
+| **Actividad en vivo** | Cada modificación en cualquier nodo (ventas, inventario, precios, clientes, traspasos), hecha desde la página, PowerShell, pgAdmin o DBeaver, y las últimas ventas de los 6 nodos |
 | **Conexiones activas** | Quién está conectado a cada nodo: replicación del catálogo, consultas FDW de La Paz, coordinador 2PC y **trabajadores** (`daniel@192.168.0.16`) |
 | **Transacción 2PC** | Formulario de traspaso (normal o *simular caída del destino*) con la salida del coordinador en vivo, y botón *Recuperar 2PC pendientes* |
 | **Registro de trabajadores** (ADMIN) | Alta, edición, cambio de clave, IP permitida, dar de baja / reactivar |
@@ -162,6 +163,7 @@ Se abre `http://localhost:8080`. Pide usuario y clave (los mismos de la tabla). 
 | Puerta de entrada | `demo.ps1`, antes del `switch` | Antes de cada comando revisa la sesión y el rol |
 | `application_name` | `PGAPPNAME=usuario@ip` en cada `psql` | Así `pg_stat_activity` y la página muestran **qué trabajador** está conectado |
 | Panel web | `coordinador/panel.py` + `panel.html`, contenedor `bolivia_panel` | Servidor HTTP de Python. Cada 2 s consulta los 6 nodos en paralelo (timeout de 2 s) |
+| Actividad en vivo | `pg_stat_user_tables` | Cada 2 s lee cuántas filas se insertaron, modificaron o borraron en cada tabla; si el número cambió, alguien modificó esa tabla |
 | Simulación de caídas | API de Docker (`/var/run/docker.sock`) | `POST /networks/bolivia_red/disconnect` (cortar), `/connect` (reconectar), `/containers/<nodo>/stop` y `/start` |
 
 ¿Por qué el registro está en **La Paz**? Porque es el nodo central (como un servidor de autenticación de una empresa). Consecuencia realista: **si La Paz está caída, nadie nuevo puede iniciar sesión**, pero quien ya entró sigue trabajando en su nodo (autonomía local).

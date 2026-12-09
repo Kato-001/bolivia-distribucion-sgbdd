@@ -51,6 +51,11 @@ DIRECCION = {n: (os.environ.get(f"NODO{n}_HOST", c), int(os.environ.get(f"NODO{n
 
 estado = {"nodos": {}, "actualizado": None}
 eventos = deque(maxlen=60)
+cambios = deque(maxlen=80)          # modificaciones detectadas en las bases de datos
+# Tablas vigiladas: nombre en la base -> nombre que se muestra en la pagina
+TABLAS = {"ventas": "ventas", "detalle_venta": "detalle de venta", "inventario": "inventario",
+          "clientes_datos_generales": "clientes", "productos_catalogo": "catalogo (precios)",
+          "traspasos": "traspasos", "clientes_financiero": "credito de clientes", "almacenes": "almacenes"}
 sesiones = {}                      # token -> datos del trabajador
 traspaso = {"activo": False, "lineas": [], "titulo": "", "inicio": None}
 candado = threading.Lock()
@@ -94,6 +99,10 @@ def clasificar(app, backend, usuario_bd):
         return "Trabajador", f"Trabajador {app}"
     if app == "psql":
         return "Consola", "Consola psql"
+    nombre = (app or "").lower()
+    for herramienta in ("pgadmin", "dbeaver", "datagrip", "heidisql", "navicat", "tableplus"):
+        if herramienta in nombre:
+            return "Herramienta", f"Programa de base de datos ({app})"
     return "Otro", app or backend
 
 
@@ -106,6 +115,18 @@ def sondear_nodo(n, salida):
             r["clientes"] = c.execute("SELECT count(*) FROM clientes_datos_generales").fetchone()[0]
             r["productos"] = c.execute("SELECT count(*) FROM productos_catalogo").fetchone()[0]
             r["preparadas"] = c.execute("SELECT count(*) FROM pg_prepared_xacts").fetchone()[0]
+            # Contadores de filas insertadas / modificadas / borradas desde que arranco el nodo:
+            # si cambian entre una consulta y la siguiente, alguien modifico esa tabla
+            r["contadores"] = {t: (i, u, d) for t, i, u, d in c.execute(
+                "SELECT relname, n_tup_ins, n_tup_upd, n_tup_del FROM pg_stat_user_tables "
+                "WHERE relname = ANY(%s)", (list(TABLAS),)).fetchall()}
+            r["ultimas_ventas"] = [
+                {"id": i, "fecha": f.strftime("%d/%m %H:%M:%S"), "orden": f.isoformat(), "depto": d,
+                 "total": float(t), "cliente": cl}
+                for i, f, d, t, cl in c.execute(
+                    "SELECT v.id_venta, v.fecha_hora, v.departamento_id, v.total_bs, c.razon_social "
+                    "FROM ventas v JOIN clientes_datos_generales c USING (id_cliente) "
+                    "ORDER BY v.fecha_hora DESC, v.id_venta DESC LIMIT 5").fetchall()]
             filas = c.execute("""
                 SELECT coalesce(application_name,''), coalesce(host(client_addr),'local'),
                        backend_type, coalesce(state,''), count(*)
@@ -190,8 +211,25 @@ def contenedores_locales():
 
 
 # ---------------------------------------------------------------- Monitor
+def detectar_cambios(n, depto, antes, ahora_):
+    """Compara los contadores de dos consultas seguidas y anota lo que cambio."""
+    partes = []
+    for tabla, (i, u, d) in ahora_.items():
+        i0, u0, d0 = antes.get(tabla, (i, u, d))
+        if (i, u, d) == (i0, u0, d0) or i < i0:      # i < i0: el nodo se reinicio
+            continue
+        p = []
+        if i > i0: p.append(f"+{i - i0} nuevas")
+        if u > u0: p.append(f"{u - u0} modificadas")
+        if d > d0: p.append(f"{d - d0} borradas")
+        partes.append({"tabla": TABLAS[tabla], "detalle": ", ".join(p)})
+    if partes:
+        cambios.appendleft({"hora": ahora(), "nodo": n, "depto": depto, "partes": partes})
+
+
 def ciclo_monitor():
     anterior = {}
+    contadores = {}
     while True:
         salida = {}
         hilos = [threading.Thread(target=sondear_nodo, args=(n, salida), daemon=True) for n in NODOS]
@@ -227,6 +265,10 @@ def ciclo_monitor():
                 tipo = "ok" if est == "EN LINEA" else "error"
                 evento(f"Nodo {n} - {depto}: {antes} -> {est}", tipo)
             anterior[n] = est
+            if r.get("contadores"):
+                if n in contadores:
+                    detectar_cambios(n, depto, contadores[n], r["contadores"])
+                contadores[n] = r["contadores"]
         with candado:
             estado["nodos"] = nuevo
             estado["actualizado"] = ahora()
@@ -390,11 +432,21 @@ class Manejador(BaseHTTPRequestHandler):
                     "actualizado": estado["actualizado"],
                     "nodos": nodos,
                     "eventos": list(eventos),
+                    "cambios": list(cambios),
                     "traspaso": {"activo": traspaso["activo"], "titulo": traspaso["titulo"],
                                  "inicio": traspaso["inicio"], "lineas": traspaso["lineas"][-80:]},
                 }
             central = next((x for x in nodos if x["id"] == 1), {})
-            datos["trabajadores"] = central.get("trabajadores", []) if ses["rol"] == "ADMIN" else []
+            todos = central.get("trabajadores", [])
+            responsables = {}
+            for t in todos:
+                if t["rol"] == "OPERADOR" and t["activo"] and t["nodo"]:
+                    responsables.setdefault(t["nodo"], []).append(t["nombre"])
+            for x in nodos:
+                x["responsable"] = ", ".join(responsables.get(x["id"], [])) or "-"
+            ventas = [v for x in nodos for v in x.get("ultimas_ventas", [])]
+            datos["ultimas_ventas"] = sorted(ventas, key=lambda v: v["orden"], reverse=True)[:12]
+            datos["trabajadores"] = todos if ses["rol"] == "ADMIN" else []
             datos["accesos"] = central.get("accesos", []) if ses["rol"] in ("ADMIN", "ANALISTA") else []
             for x in datos["nodos"]:
                 x["puede"] = puede_controlar(ses, x["id"])

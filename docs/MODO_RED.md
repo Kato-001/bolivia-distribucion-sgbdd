@@ -27,18 +27,45 @@ En el modo normal los 6 nodos corren en **una sola PC**. En el **modo red**, cad
 - Todas conectadas a la misma VPN o a la misma red WiFi.
 - Unos 30 minutos la primera vez.
 
-## Reparto sugerido
+## Reparto de los nodos
 
-| Laptop | Integrante | Nodo | Comando para encender |
-|---|---|---|---|
-| 1 | Angelica | La Paz | `.\demo.ps1 red-nodo lapaz` |
-| 2 | Ana Carolina | Santa Cruz | `.\demo.ps1 red-nodo santacruz` |
-| 3 | Daniel | Cochabamba | `.\demo.ps1 red-nodo cochabamba` |
-| 4 | Annett | Tarija y Chuquisaca | `.\demo.ps1 red-nodo tarija` |
-| 5 | Brayan | Oruro y Potosí | `.\demo.ps1 red-nodo oruro` |
-| 6 | Roberto | Beni y Pando | `.\demo.ps1 red-nodo beni` |
-| 7 | Carlos | Coordinador 2PC (sin nodo) | — |
-| 8 | Luis Miguel / Sergio | Monitor y consultas del analista (sin nodo) | — |
+La laptop de **Sergio es la central**: corre La Paz (nodo central, registro de trabajadores, bitácora 2PC) y la **página web de monitoreo**, que se proyecta en la presentación. Cada compañero corre **su** nodo en **su** laptop.
+
+| Laptop | Integrante | Nodo que corre | Usuario | Comando para encender |
+|---|---|---|---|---|
+| 1 (**central**) | Sergio | La Paz + página web | `sergio` (ADMIN) | `.\demo.ps1 red-nodo lapaz` y luego `.\demo.ps1 panel` |
+| 2 | Ana Carolina | Santa Cruz | `ana` | `.\demo.ps1 red-nodo santacruz` |
+| 3 | Daniel | Cochabamba | `daniel` | `.\demo.ps1 red-nodo cochabamba` |
+| 4 | Annett | Tarija y Chuquisaca | `annett` | `.\demo.ps1 red-nodo tarija` |
+| 5 | Brayan | Oruro y Potosí | `brayan` | `.\demo.ps1 red-nodo oruro` |
+| 6 | Roberto | Beni y Pando | `roberto` | `.\demo.ps1 red-nodo beni` |
+| 7 | Angelica | Operadora de La Paz **desde su laptop** (cambia precios del catálogo) | `angelica` | — (sin nodo) |
+| 8 | Carlos | Coordinador 2PC (traspasos) | `carlos` | — (sin nodo) |
+| 9 | Luis Miguel | Analista: consultas y auditoría | `luis` | — (sin nodo) |
+
+Todos tienen la clave inicial `bolivia2026`. Para que cada uno **solo pueda entrar desde su laptop**, Sergio fija la IP de cada compañero en la página web (*Registro de trabajadores* → *Editar* → *IP permitida*), con la IP de la VPN que dio `.\demo.ps1 red-ip`.
+
+### Qué ve la página de la central
+
+- Las 6 tarjetas de nodos con el **responsable**, la IP y si está EN LÍNEA o CAÍDO.
+- **Actividad en vivo de las bases de datos:** cada venta, cambio de inventario, traspaso o cambio de precio que haga cualquier compañero en su nodo aparece en unos segundos (por ejemplo `Nodo 6 - Beni: ventas +1 nuevas | inventario 1 modificadas`).
+- **Últimas ventas del país:** las ventas más recientes de los 6 nodos juntas, con las nuevas resaltadas en verde.
+- **Conexiones:** quién está conectado a cada nodo, incluido pgAdmin o DBeaver.
+
+### Trabajar con pgAdmin o DBeaver (opcional)
+
+Cada compañero puede abrir **su** base de datos con pgAdmin o DBeaver, como en una empresa, y lo que modifique aparece en la página de la central:
+
+| Dato | Valor |
+|---|---|
+| Host | `localhost` (su propio nodo) o la IP de la VPN de otra laptop |
+| Puerto | `5430 + número de nodo` (La Paz 5431, Santa Cruz 5432, ..., Beni 5436) |
+| Base de datos | `bolivia` |
+| Usuario / clave | `postgres` / `bolivia123` |
+
+> Tiene que ser **PostgreSQL** (el que viene dentro de Docker). MariaDB o MySQL no sirven: el proyecto usa funciones propias de PostgreSQL (replicación lógica, postgres_fdw y PREPARE TRANSACTION para el 2PC). pgAdmin y DBeaver son solo **programas para ver** la base de datos; el servidor sigue siendo el contenedor de Docker.
+
+Ejemplo para la presentación: Roberto registra una venta en Beni desde DBeaver (`SELECT registrar_venta(<id_cliente>, 10, 2);`) y en el proyector aparece al instante en *Actividad en vivo* y en *Últimas ventas*.
 
 Si hay menos laptops, una puede correr **varios nodos**: `.\demo.ps1 red-nodo tarija oruro`. En `red.env`, esos nodos llevan la misma IP.
 
