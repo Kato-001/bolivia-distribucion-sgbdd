@@ -18,7 +18,6 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 
 | Documento | Para qué sirve |
 |---|---|
-| [docs/ENTENDER_EL_PROYECTO.md](docs/ENTENDER_EL_PROYECTO.md) | **Lee esto primero.** Qué es el proyecto, explicado en simple con el ejemplo de un banco |
 | [docs/INSTALACION.md](docs/INSTALACION.md) | Instalación desde cero (WSL, Docker, Git) y cómo levantar el sistema |
 | [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md) | **Para la presentación.** Los 31 pasos en orden: comando, qué hace y qué debe aparecer |
 | [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
