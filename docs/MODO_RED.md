@@ -21,6 +21,42 @@ En el modo normal los 6 nodos corren en **una sola PC**. En el **modo red**, cad
 
 ---
 
+## Resumen en pasos sencillos (con Tailscale)
+
+**En las 6 laptops que tienen nodo** (Sergio, Ana Carolina, Daniel, Annett, Brayan y Roberto):
+
+1. Tener **Docker Desktop** abierto y el proyecto actualizado (`git pull`). Si es la primera vez: [INSTALACION.md](INSTALACION.md).
+2. Instalar **Tailscale** (<https://tailscale.com/download>) e iniciar sesión con la **cuenta del grupo**. El ícono de Tailscale debe decir *Connected*.
+3. Abrir PowerShell **como administrador**, entrar a la carpeta del proyecto y ejecutar `.\demo.ps1 red-firewall` (una sola vez).
+4. Ejecutar `.\demo.ps1 red-ip` y mandar al grupo la IP que empieza con **100.**
+
+**Sergio (central):**
+
+5. Arma `red.env` con las 6 IP (paso 4 de abajo) y lo pasa por WhatsApp. Cada uno lo guarda en la carpeta del proyecto con el nombre `red.env`.
+6. Enciende La Paz y la página: `.\demo.ps1 red-nodo lapaz` (usuario `sergio`) y luego `.\demo.ps1 panel`.
+   En la página, las demás aparecen en **rojo: PC NO CONECTADA** (aún no están en la VPN) o en **ámbar: BD APAGADA** (la laptop ya está conectada, pero su nodo no se encendió).
+
+**Cada compañero:**
+
+7. Enciende su nodo con su usuario, por ejemplo Roberto: `.\demo.ps1 red-nodo beni`.
+   En la página de Sergio, Beni pasa a **verde: ACTIVA** (computadora conectada + base de datos encendida).
+
+**Cuando las 6 estén en verde (solo Sergio, una vez):**
+
+8. `.\demo.ps1 red-configurar` → suscripciones, 50.000 ventas y vistas distribuidas. Debe terminar con **SISTEMA DISTRIBUIDO LISTO**.
+
+**Probar:**
+
+9. Cada uno modifica **su** base de datos desde VS Code (SQLTools, conexión de su nodo en `localhost`) o desde PowerShell (`.\demo.ps1 venta beni`). En la página de Sergio se ve al instante: pico en la gráfica, *Modificaciones detectadas*, *Últimas ventas* y los registros de su tarjeta. En PowerShell, `.\demo.ps1 monitor` muestra lo mismo en modo texto.
+
+| Lo que dice la página | Qué significa | Qué hacer |
+|---|---|---|
+| Verde **ACTIVA** | Computadora conectada y base de datos encendida | Nada |
+| Ámbar **BD APAGADA** | La laptop está en la VPN, pero su nodo no está encendido | Que ejecute `.\demo.ps1 red-nodo <su nodo>` |
+| Rojo **PC NO CONECTADA** | No se llega a esa laptop | Revisar que Tailscale diga *Connected*, que Docker Desktop esté abierto y que haya hecho el paso 3 |
+
+---
+
 ## Requisitos
 
 - En cada laptop: **Docker Desktop** abierto y el proyecto actualizado (`git pull`).
@@ -47,7 +83,7 @@ Todos tienen la clave inicial `bolivia2026`. Para que cada uno **solo pueda entr
 
 ### Qué ve la página de la central
 
-- Las 6 tarjetas de nodos con el **responsable**, la IP y si está EN LÍNEA o CAÍDO.
+- El **mapa** y las 6 tarjetas con el **responsable** y dos estados separados: **Computadora** (CONECTADA / NO CONECTADA, con su IP) y **Base de datos** (ENCENDIDA / APAGADA).
 - **Actividad en vivo de las bases de datos:** cada venta, cambio de inventario, traspaso o cambio de precio que haga cualquier compañero en su nodo aparece en unos segundos (por ejemplo `Nodo 6 - Beni: ventas +1 nuevas | inventario 1 modificadas`).
 - **Últimas ventas del país:** las ventas más recientes de los 6 nodos juntas, con las nuevas resaltadas en verde.
 - **Conexiones:** quién está conectado a cada nodo, incluido pgAdmin o DBeaver.
@@ -221,7 +257,7 @@ Cada laptop puede abrir el panel web con:
 ```
 - Todos ven los **6 nodos** (los de otras laptops aparecen con ubicación *otra computadora* y su IP).
 - Los botones **Cortar red / Apagar** solo funcionan con los nodos de **esa** laptop: el compañero de Beni simula la caída desde **su** panel, y todos los demás paneles lo ven caer.
-- Si un compañero desconecta su VPN, su nodo aparece **CAIDO** en todos los paneles.
+- Si un compañero desconecta su VPN, su base de datos aparece **PC NO CONECTADA** (rojo). Si solo apaga su nodo, aparece **BD APAGADA** (ámbar).
 - Desde otra laptop se puede ver un panel ajeno en `http://<IP-de-esa-laptop>:8080`.
 
 Detalles en [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
@@ -239,7 +275,8 @@ Detalles en [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
 
 | Problema | Solución |
 |---|---|
-| Un nodo sale CAÍDO en el monitor | En la laptop de ese nodo: ¿Docker Desktop abierto? ¿VPN conectada? ¿Hizo el Paso 2 (firewall)? |
+| Un nodo sale **PC NO CONECTADA** | En esa laptop: ¿Tailscale conectado? ¿Docker Desktop abierto? ¿Hizo el Paso 2 (firewall)? |
+| Un nodo sale **BD APAGADA** | La laptop sí está conectada: falta `.\demo.ps1 red-nodo <su nodo>` |
 | Probar si se llega a una laptop | `Test-NetConnection 100.101.1.6 -Port 5436` debe decir `TcpTestSucceeded : True` |
 | `red-configurar` dice que un nodo no responde | Revisa la IP de ese nodo en `red.env` y que el monitor lo muestre EN LÍNEA |
 | La IP de alguien cambió | Corrige `red.env` en **todas** las laptops. Si ya estaba configurado, vuelvan a empezar (fila siguiente) |

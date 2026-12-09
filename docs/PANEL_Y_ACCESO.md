@@ -118,12 +118,15 @@ Se abre `http://localhost:8080`. Pide usuario y clave (los mismos de la tabla). 
 
 ### Estados de una base de datos
 
-| Estado | Motivo que muestra la tarjeta | Cómo se produce |
+Cada tarjeta muestra dos cosas por separado: la **computadora** (CONECTADA / NO CONECTADA) y la **base de datos** (ENCENDIDA / APAGADA).
+
+| Estado | Qué significa | Cómo se produce |
 |---|---|---|
-| **ACTIVA** (verde) | Responde a las consultas | Normal |
-| **INACTIVA** (rojo) | *sin conexión de red*: encendida pero aislada (como desenchufar el cable) | Botón *Cortar red* |
-| **INACTIVA** (rojo) | *servidor apagado*: PostgreSQL está detenido | Botón *Apagar* |
-| **INACTIVA** (rojo) | *no responde*: no se sabe por qué (por ejemplo, la laptop de otro integrante perdió la VPN) | Caída real |
+| **ACTIVA** (verde) | Computadora conectada y base de datos respondiendo | Normal |
+| **BD APAGADA** (ámbar) | La computadora contesta, pero PostgreSQL no está encendido | Botón *Apagar*, o en modo red el compañero aún no ejecutó `red-nodo` |
+| **PC NO CONECTADA** (rojo) | No se llega a la computadora | En modo red: el compañero no está en la VPN o tiene Docker cerrado. En una sola PC: botón *Cortar red* |
+
+¿Cómo sabe la página si la computadora está conectada? Si la base de datos no responde, prueba el puerto: si la computadora **rechaza** la conexión, está encendida y conectada, pero sin PostgreSQL (**BD APAGADA**). Si no hay respuesta, hace **ping**. Si tampoco contesta, la computadora **no está conectada**. Por eso `red-firewall` también permite el ping.
 
 ### Simular una caída desde la página
 

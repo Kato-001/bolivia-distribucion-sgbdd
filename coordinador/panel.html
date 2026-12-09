@@ -20,10 +20,13 @@
   .ancho{grid-column:1/-1}
   .bds{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
   .bd{border:1px solid var(--borde);border-top:5px solid var(--gris);border-radius:8px;padding:10px;background:#0b1220}
-  .bd.INACTIVA{opacity:.75;border-color:#7f1d1d}
+  .bd.APAGADA{border-color:#92400e}.bd.SINPC{opacity:.8;border-color:#7f1d1d}
+  .estados{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-bottom:6px}
+  .estados b.si{color:#86efac}.estados b.no{color:#fca5a5}.estados b.medio{color:#fcd34d}
   .bd h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}
   .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
-  .chip.ACTIVA{background:#14532d;color:#86efac}.chip.INACTIVA{background:#7f1d1d;color:#fecaca}
+  .chip.ACTIVA{background:#14532d;color:#86efac}.chip.APAGADA{background:#78350f;color:#fde68a}.chip.SINPC{background:#7f1d1d;color:#fecaca}
+  .err.medio{color:#fcd34d}
   .bd .rol{color:var(--suave);font-size:12px;margin:4px 0 6px}
   .resp{font-size:12px;margin-bottom:6px}.resp b{color:#fff}
   .reg{width:100%;font-size:12px;border-collapse:collapse}
@@ -94,12 +97,13 @@
     <h2>Mapa de las bases de datos</h2>
     <svg id="mapa" viewBox="0 0 380 395" width="100%"></svg>
     <div class="leyenda">
-      <span><i style="background:#22c55e"></i>Activa</span>
-      <span><i style="background:#ef4444"></i>Inactiva</span>
+      <span><i style="background:#22c55e"></i>Computadora conectada y base de datos activa</span>
+      <span><i style="background:#f59e0b"></i>Computadora conectada, base de datos apagada</span>
+      <span><i style="background:#ef4444"></i>Computadora no conectada</span>
       <span><i style="background:#94a3b8;border-radius:50%;width:8px;height:8px"></i>Departamento que atiende</span>
     </div>
     <p class="nota">Las lineas unen cada base de datos con la central de La Paz (replicacion del catalogo y consultas
-       distribuidas). Verde: enlace activo. Roja punteada: enlace caido. Mapa referencial.</p>
+       distribuidas). Verde: enlace activo. Punteada: enlace caido. Mapa referencial.</p>
   </section>
 
   <section class="graficas">
@@ -213,7 +217,13 @@ let datos = null, consolaLineas = -1;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num = n => Number(n).toLocaleString("es-BO");
 const activa = n => n && n.estado === "EN LINEA";
-const MOTIVO = {"APAGADO":"servidor apagado","RED CORTADA":"sin conexion de red","CAIDO":"no responde"};
+// Estado combinado: computadora (conectada o no) + base de datos (activa o no)
+function situacion(n){
+  if (activa(n)) return {clave:"ACTIVA", texto:"ACTIVA", color:"#22c55e"};
+  if (n && n.equipo_conectado) return {clave:"APAGADA", texto:"BD APAGADA", color:"#f59e0b"};
+  return {clave:"SINPC", texto:"PC NO CONECTADA", color:"#ef4444"};
+}
+const donde = n => n.local ? "esta computadora" : n.direccion.split(":")[0];
 
 function aviso(t){ const a=document.getElementById("aviso"); a.textContent=t; a.style.display="block";
   clearTimeout(aviso.t); aviso.t=setTimeout(()=>a.style.display="none",5000); }
@@ -277,16 +287,18 @@ function dibujarMapa(bds){
   const [cx,cy] = proy(CIUDAD[1].c);
   for (let i=2;i<=6;i++){                         // enlaces con la central
     const [x,y]=proy(CIUDAD[i].c), bien = activa(porId[1]) && activa(porId[i]);
-    s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${bien?"#22c55e":"#ef4444"}" stroke-width="2.5" opacity=".8" ${bien?"":'stroke-dasharray="6 5"'}/>`;
+    // enlace roto: rojo si alguna de las dos computadoras no esta conectada, ambar si solo esta apagada la base
+    const sinPc = [porId[1], porId[i]].some(z => situacion(z).clave === "SINPC");
+    s += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="${bien?"#22c55e":(sinPc?"#ef4444":"#f59e0b")}" stroke-width="2.5" opacity=".8" ${bien?"":'stroke-dasharray="6 5"'}/>`;
   }
   for (let i=1;i<=6;i++){
-    const n = porId[i], ok = activa(n), color = ok ? "#22c55e" : "#ef4444";
+    const n = porId[i], ok = activa(n), st = situacion(n), color = st.color;
     const [x,y]=proy(CIUDAD[i].c), [dx,dy,al]=CIUDAD[i].e;
     if (ok) s += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="${color}" stroke-width="2"><animate attributeName="r" values="9;17;9" dur="2s" repeatCount="indefinite"/><animate attributeName="opacity" values=".8;0;.8" dur="2s" repeatCount="indefinite"/></circle>`;
     s += `<circle cx="${x}" cy="${y}" r="${i===1?10:8}" fill="${color}" stroke="#0b1220" stroke-width="2"/>`;
     const y1 = dy < 0 ? y+dy-12 : y+dy, y2 = y1 + 12;
     s += `<text x="${x+dx}" y="${y1}" text-anchor="${al}" font-weight="700">BD ${NOMBRE[i]}${i===1?" (central)":""}</text>`;
-    s += `<text x="${x+dx}" y="${y2}" text-anchor="${al}" style="fill:${color};font-size:10px;font-weight:700">${ok?"ACTIVA":"INACTIVA"}</text>`;
+    s += `<text x="${x+dx}" y="${y2}" text-anchor="${al}" style="fill:${color};font-size:10px;font-weight:700">${st.texto}</text>`;
   }
   document.getElementById("mapa").innerHTML = s;
 }
@@ -330,19 +342,19 @@ function graficaRegistros(bds){
   const max = Math.max(1, ...bds.map(n => n.total_registros || 0));
   let s = "";
   for (let id=1; id<=6; id++){
-    const n = bds.find(x=>x.id===id), y = 6 + (id-1)*fila, ok = activa(n);
+    const n = bds.find(x=>x.id===id), y = 6 + (id-1)*fila, ok = activa(n), st = situacion(n);
     const v = ok ? n.total_registros : 0, w = ok ? Math.max(2, ancho*v/max) : 0;
     s += `<text x="${iz-8}" y="${y+15}" text-anchor="end">${NOMBRE[id]}</text>`;
     s += `<rect x="${iz}" y="${y+2}" width="${ancho}" height="18" rx="4" fill="#0b1220"/>`;
     if (ok) s += `<rect x="${iz}" y="${y+2}" width="${w.toFixed(1)}" height="18" rx="4" fill="${COLOR[id]}"/>`;
-    s += `<text x="${ok?iz+w+8:iz+8}" y="${y+15}" style="fill:${ok?"#fff":"#fca5a5"};font-weight:700">${ok?num(v)+" registros":"INACTIVA"}</text>`;
+    s += `<text x="${ok?iz+w+8:iz+8}" y="${y+15}" style="fill:${ok?"#fff":st.color};font-weight:700">${ok?num(v)+" registros":st.texto}</text>`;
   }
   document.getElementById("gReg").innerHTML = s;
 }
 
 // ------------------------------------------------------------------ Tarjetas de cada base de datos
 function tarjeta(n){
-  const ok = activa(n), est = ok ? "ACTIVA" : "INACTIVA";
+  const ok = activa(n), st = situacion(n), est = st.clave;
   const dis = !(n.puede && n.local);
   const titulo = !n.puede ? "Su rol no puede controlar esta base de datos" : (!n.local ? "Esta base de datos corre en otra computadora" : "");
   let cuerpo;
@@ -353,12 +365,16 @@ function tarjeta(n){
       <td class="n">${num(r.cantidad)}</td></tr>`).join("")}
       <tr class="total"><td>Total</td><td></td><td class="n">${num(n.total_registros)}</td></tr></table>`;
   } else {
-    cuerpo = `<div class="err">Inactiva: ${MOTIVO[n.estado] || "no responde"}. Los registros no se pueden leer.</div>`;
+    cuerpo = `<div class="err ${n.equipo_conectado?"medio":""}">${esc(n.motivo || "no responde")}. Los registros no se pueden leer.</div>`;
   }
   return `<div class="bd ${est}" style="border-top-color:${COLOR[n.id]}">
-    <h3>BD ${esc(NOMBRE[n.id])} <span class="chip ${est}">${est}</span></h3>
+    <h3>BD ${esc(NOMBRE[n.id])} <span class="chip ${est}">${st.texto}</span></h3>
     <div class="rol">${esc(n.rol)}</div>
-    <div class="resp">Responsable: <b>${esc(n.responsable)}</b></div>
+    <div class="estados">
+      <span>Responsable</span><b>${esc(n.responsable)}</b>
+      <span>Computadora</span><b class="${n.equipo_conectado?"si":"no"}">${n.equipo_conectado?"CONECTADA":"NO CONECTADA"} <span style="color:#94a3b8;font-weight:400">(${esc(donde(n))})</span></b>
+      <span>Base de datos</span><b class="${ok?"si":(n.equipo_conectado?"medio":"no")}">${ok?"ENCENDIDA":(n.equipo_conectado?"APAGADA":"sin datos")}</b>
+    </div>
     ${cuerpo}
     <div class="botones" title="${titulo}">
       <button class="peligro" ${dis||n.estado!=="EN LINEA"?"disabled":""} onclick="accion('${n.contenedor}','cortar')">Cortar red</button>
@@ -372,9 +388,9 @@ function pintar(d){
   datos = d;
   const u = d.usuario;
   document.getElementById("usuario").textContent = `${u.nombre} - ${u.rol}${u.nodo?" (BD "+NOMBRE[u.nodo]+")":""}`;
-  const activas = d.nodos.filter(activa).length;
+  const activas = d.nodos.filter(activa).length, pcs = d.nodos.filter(n=>n.equipo_conectado).length;
   const r = document.getElementById("resumen");
-  r.textContent = `${activas}/6 bases de datos activas`; r.style.color = activas===6 ? "#86efac" : "#fca5a5";
+  r.textContent = `${pcs}/6 computadoras conectadas  |  ${activas}/6 bases de datos activas`; r.style.color = activas===6 ? "#86efac" : "#fca5a5";
   document.getElementById("actualizado").textContent = d.actualizado ? "actualizado " + d.actualizado : "";
 
   dibujarMapa(d.nodos);
@@ -391,7 +407,7 @@ function pintar(d){
   const filas = [];
   for (const n of d.nodos){
     const nom = "BD " + esc(NOMBRE[n.id]);
-    if (!activa(n)){ filas.push(`<tr><td>${nom}</td><td colspan="5" class="DENEGADO">Inactiva: ${esc(MOTIVO[n.estado]||n.estado)}</td></tr>`); continue; }
+    if (!activa(n)){ filas.push(`<tr><td>${nom}</td><td colspan="5" class="DENEGADO">${esc(situacion(n).texto)}: ${esc(n.motivo||n.estado)}</td></tr>`); continue; }
     if (!n.conexiones.length) filas.push(`<tr><td>${nom}</td><td colspan="5" class="INFO">sin conexiones externas</td></tr>`);
     for (const c of n.conexiones) filas.push(`<tr><td>${nom}</td><td>${esc(c.tipo)}</td><td>${esc(c.detalle)}</td><td>${esc(c.ip)}</td><td>${esc(c.estado)}</td><td>${c.cantidad}</td></tr>`);
     for (const rr of (n.replicacion || [])) filas.push(`<tr><td>${nom}</td><td>Suscripcion</td><td>${esc(rr.suscriptor)}</td><td>-</td><td>${esc(rr.estado||"DESCONECTADA")}</td><td>${rr.pendiente} bytes pend.</td></tr>`);

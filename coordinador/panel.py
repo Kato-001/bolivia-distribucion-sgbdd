@@ -3,6 +3,7 @@ Panel web de monitoreo - BoliviaDistribucion S.A.
 =================================================
 Pagina web (http://localhost:8080) que:
   * muestra en vivo el estado de los 6 nodos (en linea / caido / red cortada / apagado)
+    y, en modo red, si la COMPUTADORA de cada nodo esta conectada (aunque su base de datos este apagada)
   * muestra quien esta conectado a cada nodo (FDW, replicacion, coordinador, trabajadores)
   * pide usuario y clave: solo entran los trabajadores registrados en La Paz (tabla trabajadores)
   * permite SIMULAR CAIDAS: cortar la red, reconectar, apagar y encender un nodo
@@ -20,6 +21,7 @@ import os
 import re
 import secrets
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -177,8 +179,60 @@ def sondear_nodo(n, salida):
         r["ok"] = True
     except Exception as e:
         r["error"] = str(e).strip().splitlines()[0][:160] if str(e).strip() else type(e).__name__
+        r["prueba"] = probar_computadora(*DIRECCION[n])
     r["ms"] = int((time.time() - t0) * 1000)
     salida[n] = r
+
+
+# ---------------------------------------------------------------- Computadora conectada?
+def _suma(datos):
+    if len(datos) % 2:
+        datos += b"\0"
+    s = sum(struct.unpack(f"!{len(datos) // 2}H", datos))
+    s = (s >> 16) + (s & 0xFFFF)
+    s += s >> 16
+    return ~s & 0xFFFF
+
+
+def ping(host, timeout=1.0):
+    """Ping ICMP (como el comando ping). True si la computadora responde."""
+    try:
+        ip = socket.gethostbyname(host)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+    except OSError:
+        return False
+    try:
+        ident = os.getpid() & 0xFFFF
+        cab = struct.pack("!BBHHH", 8, 0, 0, ident, 1)
+        datos = b"bolivia-panel"
+        sock.sendto(struct.pack("!BBHHH", 8, 0, _suma(cab + datos), ident, 1) + datos, (ip, 0))
+        limite = time.time() + timeout
+        while time.time() < limite:
+            sock.settimeout(max(0.05, limite - time.time()))
+            paquete, origen = sock.recvfrom(1024)
+            ihl = (paquete[0] & 0x0F) * 4                 # largo de la cabecera IP
+            tipo, _, _, rid, _ = struct.unpack("!BBHHH", paquete[ihl:ihl + 8])
+            if origen[0] == ip and tipo == 0 and rid == ident:
+                return True
+    except OSError:
+        pass
+    finally:
+        sock.close()
+    return False
+
+
+def probar_computadora(host, port):
+    """Cuando la base de datos no responde: averigua si al menos la computadora esta conectada.
+    PUERTO_CERRADO = la computadora contesta pero PostgreSQL no esta encendido;
+    PING = contesta al ping pero no al puerto (firewall sin abrir); NO = no se llega a la computadora."""
+    try:
+        socket.create_connection((host, port), timeout=1.2).close()
+        return "PUERTO_ABIERTO"
+    except ConnectionRefusedError:
+        return "PUERTO_CERRADO"
+    except OSError:
+        pass
+    return "PING" if ping(host) else "NO"
 
 
 # ---------------------------------------------------------------- Docker API
@@ -281,22 +335,35 @@ def ciclo_monitor():
             else:
                 ubic = "otra computadora"
             d = locales.get(cont) if locales else None
+            prueba = r.get("prueba")
+            # Estado de la COMPUTADORA y de la BASE DE DATOS por separado
+            equipo, motivo = True, ""
             if r["ok"]:
                 est = "EN LINEA"
             elif d and not d["corriendo"]:
-                est = "APAGADO"
+                est, motivo = "APAGADO", "servidor apagado"
             elif d and not d["en_red"]:
-                est = "RED CORTADA"
+                est, motivo, equipo = "RED CORTADA", "red cortada (simulacion)", False
+            elif d:
+                est, motivo = "CAIDO", "no responde"
+            elif prueba in ("PUERTO_CERRADO", "PUERTO_ABIERTO"):
+                est, motivo = "APAGADO", "la computadora esta conectada pero su base de datos no esta encendida"
+            elif prueba == "PING":
+                est, motivo = "CAIDO", "la computadora responde pero el puerto esta bloqueado (falta demo.ps1 red-firewall)"
             else:
-                est = "CAIDO"
+                est, motivo, equipo = "CAIDO", "no se llega a la computadora (VPN o Docker apagados)", False
             host, port = DIRECCION[n]
             nuevo[n] = dict(r, id=n, depto=depto, contenedor=cont, rol=rol, estado=est,
-                            ubicacion=ubic, local=bool(d), direccion=f"{host}:{port}")
+                            ubicacion=ubic, local=bool(d), direccion=f"{host}:{port}",
+                            equipo_conectado=equipo, motivo=motivo)
             antes = anterior.get(n)
-            if antes and antes != est:
+            if antes and antes[1] != equipo:
+                evento(f"Computadora de {depto} ({host}): {'CONECTADA' if equipo else 'NO CONECTADA'}",
+                       "ok" if equipo else "error")
+            if antes and antes[0] != est:
                 tipo = "ok" if est == "EN LINEA" else "error"
-                evento(f"Nodo {n} - {depto}: {antes} -> {est}", tipo)
-            anterior[n] = est
+                evento(f"Nodo {n} - {depto}: {antes[0]} -> {est}", tipo)
+            anterior[n] = (est, equipo)
             if r.get("contadores"):
                 if n in contadores:
                     detectar_cambios(n, depto, contadores[n], r["contadores"])

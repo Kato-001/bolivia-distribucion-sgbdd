@@ -760,7 +760,11 @@ for t in $($objetivos -join ' '); do
     s=`$(date +%s%3N)
     r=`$(psql "host=`$h port=`$p dbname=bolivia user=postgres connect_timeout=2" -tA -F'|' -c "SELECT (SELECT count(*) FROM ventas), coalesce((SELECT precio_unitario::text FROM productos_catalogo WHERE id_producto=$prod),'-')" 2>/dev/null)
     e=`$(date +%s%3N)
-    if [ -n "`$r" ]; then echo "N|`$n|OK|`$r|`$((e-s))"; else echo "N|`$n|CAIDO|-|-|`$((e-s))"; fi
+    # Si la base no responde: puerto rechazado = la PC esta conectada pero la BD apagada; sin respuesta = PC no conectada
+    if [ -n "`$r" ]; then echo "N|`$n|OK|`$r|`$((e-s))"
+    else timeout 1.5 bash -c "</dev/tcp/`$h/`$p" 2>/dev/null; rc=`$?
+      if [ `$rc -eq 124 ]; then est=SINPC; else est=APAGADA; fi
+      echo "N|`$n|`$est|-|-|`$((e-s))"; fi
     if [ "`$n" = "1" ] && [ -n "`$r" ]; then
       psql "host=`$h port=`$p dbname=bolivia user=postgres connect_timeout=2" -tA -F'|' -c "SELECT suscriptor, coalesce(bytes_pendientes,0) FROM estado_replicacion" 2>/dev/null | sed 's/^/R|/'
     fi ) > /tmp/monitor_`${t%%,*} &
@@ -781,28 +785,33 @@ cat /tmp/monitor_*
             Write-Host "=====================================================================================" -ForegroundColor DarkCyan
             Write-Host (" MONITOR BoliviaDistribucion   Modo: {0,-26} {1}" -f $modo, (Get-Date -Format "HH:mm:ss")) -ForegroundColor Cyan
             Write-Host "=====================================================================================" -ForegroundColor DarkCyan
-            Write-Host (" {0,-20} {1,-22} {2,-10} {3,8} {4,10} {5,8}  {6}" -f "NODO", "UBICACION", "ESTADO", "VENTAS", "PRECIO P$prod", "RESP.", "CATALOGO (replica)")
-            Write-Host (" " + ("-" * 92)) -ForegroundColor DarkGray
+            Write-Host (" {0,-20} {1,-22} {2,-16} {3,8} {4,10} {5,8}  {6}" -f "NODO", "UBICACION", "ESTADO", "VENTAS", "PRECIO P$prod", "RESP.", "CATALOGO (replica)")
+            Write-Host (" " + ("-" * 98)) -ForegroundColor DarkGray
             $enLinea = 0
+            $pcs = 0
             foreach ($c in $NODOS.Values) {
                 $n = $NUM[$c]
                 $ubic = if (Test-Local $c) { "esta PC" } elseif ($RED.ContainsKey($n)) { "$($RED[$n]):$(5430 + $n)" } else { "(sin IP en red.env)" }
                 $f = $filas | Where-Object { $_ -like "N|$n|*" } | Select-Object -First 1
-                $p = if ($f) { $f -split '\|' } else { @("N", $n, "CAIDO", "-", "-", "-") }
+                $p = if ($f) { $f -split '\|' } else { @("N", $n, "SINPC", "-", "-", "-") }
                 $ok = $p[2] -eq "OK"
                 if ($ok) { $enLinea++ }
+                if ($ok -or $p[2] -eq "APAGADA" -or (Test-Local $c)) { $pcs++ }
                 $ms = if ($p[5] -ne "-") { "$($p[5]) ms" } else { "-" }
                 $repl = if ($n -eq 1) { "maestro (publica)" } elseif (-not $ok) { "DESCONECTADA" } elseif ($rep.ContainsKey("${c}")) { if ($rep[$c] -eq 0) { "al dia" } else { "$($rep[$c]) bytes pendientes" } } else { "DESCONECTADA" }
                 Write-Host (" {0,-20} {1,-22} " -f $NOMBRE[$n], $ubic) -NoNewline
-                if ($ok) { Write-Host ("{0,-10}" -f "EN LINEA") -ForegroundColor Green -NoNewline }
-                else { Write-Host ("{0,-10}" -f "CAIDO") -ForegroundColor Red -NoNewline }
+                if ($ok) { Write-Host ("{0,-16}" -f "EN LINEA") -ForegroundColor Green -NoNewline }
+                elseif (Test-Local $c) { Write-Host ("{0,-16}" -f "CAIDO") -ForegroundColor Red -NoNewline }
+                elseif ($p[2] -eq "APAGADA") { Write-Host ("{0,-16}" -f "BD APAGADA") -ForegroundColor Yellow -NoNewline }
+                else { Write-Host ("{0,-16}" -f "PC NO CONECTADA") -ForegroundColor Red -NoNewline }
                 Write-Host (" {0,8} {1,10} {2,8}  " -f $p[3], $p[4], $ms) -NoNewline
                 $colorRep = if ($repl -in @("al dia", "maestro (publica)")) { "Green" } elseif ($repl -eq "DESCONECTADA") { "Red" } else { "Yellow" }
                 Write-Host $repl -ForegroundColor $colorRep
             }
-            Write-Host (" " + ("-" * 92)) -ForegroundColor DarkGray
+            Write-Host (" " + ("-" * 98)) -ForegroundColor DarkGray
             $color = if ($enLinea -eq 6) { "Green" } else { "Yellow" }
-            Write-Host (" Nodos en linea: {0}/6" -f $enLinea) -ForegroundColor $color
+            Write-Host (" Computadoras conectadas: {0}/6   Bases de datos en linea: {1}/6" -f $pcs, $enLinea) -ForegroundColor $color
+            Write-Host " BD APAGADA = la PC responde pero su nodo no esta encendido.  PC NO CONECTADA = revisar VPN y Docker." -ForegroundColor DarkGray
             if (-not $c0) { Write-Host " No hay ningun nodo conectado en esta computadora para consultar a los demas." -ForegroundColor Red }
             Write-Host " Se actualiza cada 3 segundos. Ctrl+C para salir." -ForegroundColor DarkGray
             Start-Sleep -Seconds 3
@@ -831,7 +840,10 @@ cat /tmp/monitor_*
         }
         Remove-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -ErrorAction SilentlyContinue
         New-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -Direction Inbound -Protocol TCP -LocalPort @("5431-5436", "8080") -Action Allow | Out-Null
-        Write-Host "Firewall listo: las otras computadoras pueden conectarse a los puertos 5431-5436 (nodos) y 8080 (panel web)." -ForegroundColor Green
+        # Permitir el ping: asi la pagina sabe si la computadora esta conectada aunque su nodo este apagado
+        Remove-NetFirewallRule -DisplayName "BoliviaDistribucion ping" -ErrorAction SilentlyContinue
+        New-NetFirewallRule -DisplayName "BoliviaDistribucion ping" -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -Action Allow | Out-Null
+        Write-Host "Firewall listo: las otras computadoras pueden conectarse a los puertos 5431-5436 (nodos) y 8080 (panel web), y hacer ping." -ForegroundColor Green
     }
 
     "red-nodo" {
