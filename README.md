@@ -24,6 +24,7 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
 | [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | **Para la defensa.** Parte 1: cómo hicimos cada escenario y cómo funciona. Parte 2: preguntas del ingeniero con respuestas |
 | [docs/DEFENSA_POR_INTEGRANTE.md](docs/DEFENSA_POR_INTEGRANTE.md) | **Defensa por integrante:** el área, el aporte, la demostración y 9 preguntas de cada uno |
+| [docs/USAR_DESDE_VSCODE.md](docs/USAR_DESDE_VSCODE.md) | **Trabajar desde VS Code:** conexiones SQLTools a los 6 nodos, consultas listas por nodo y comandos como tareas |
 | [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md) | **Página web de monitoreo y control de acceso:** registro de trabajadores, roles, auditoría y simulación de caídas desde el navegador |
 | [docs/MODO_RED.md](docs/MODO_RED.md) | **Modo red:** cada nodo en la laptop de un integrante, conectadas por VPN, con monitor en vivo de nodos caídos |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |

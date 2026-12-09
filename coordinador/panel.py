@@ -100,7 +100,9 @@ def clasificar(app, backend, usuario_bd):
     if app == "psql":
         return "Consola", "Consola psql"
     nombre = (app or "").lower()
-    for herramienta in ("pgadmin", "dbeaver", "datagrip", "heidisql", "navicat", "tableplus"):
+    if not nombre:
+        return "Herramienta", "Programa externo (VS Code SQLTools u otro)"
+    for herramienta in ("sqltools", "pgadmin", "dbeaver", "datagrip", "heidisql", "navicat", "tableplus"):
         if herramienta in nombre:
             return "Herramienta", f"Programa de base de datos ({app})"
     return "Otro", app or backend

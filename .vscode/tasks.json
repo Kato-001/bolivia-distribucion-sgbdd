@@ -1,0 +1,328 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Iniciar sistema (pide usuario y clave)",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "iniciar"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "2. Iniciar sesion",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "login"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "3. Abrir pagina web de monitoreo",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "panel"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "4. Estado de los nodos",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "estado"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "5. Monitor en vivo",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "monitor"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "6. Cortar red de un nodo",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "cortar",
+        "${input:nodo}"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "7. Reconectar un nodo",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "reconectar",
+        "${input:nodo}"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "8. Venta local en un nodo",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "venta",
+        "${input:nodo}"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "9. Traspaso 2PC SC -> BE (producto 10, 5 u.)",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "traspaso",
+        "SC",
+        "BE",
+        "10",
+        "5"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "10. Caida de Beni a mitad del traspaso",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "caida-traspaso"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "11. Quien tiene la sesion",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "quien"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "12. Cerrar sesion",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "logout"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "nodo",
+      "type": "pickString",
+      "description": "Nodo",
+      "options": [
+        "lapaz",
+        "santacruz",
+        "cochabamba",
+        "tarija",
+        "oruro",
+        "beni"
+      ],
+      "default": "beni"
+    }
+  ]
+}

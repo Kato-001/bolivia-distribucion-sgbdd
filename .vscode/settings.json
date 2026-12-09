@@ -1,0 +1,75 @@
+{
+  "sqltools.connections": [
+    {
+      "name": "Nodo 1 - La Paz",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5431,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    },
+    {
+      "name": "Nodo 2 - Santa Cruz",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5432,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    },
+    {
+      "name": "Nodo 3 - Cochabamba",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5433,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    },
+    {
+      "name": "Nodo 4 - Tarija",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5434,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    },
+    {
+      "name": "Nodo 5 - Oruro",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5435,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    },
+    {
+      "name": "Nodo 6 - Beni",
+      "driver": "PostgreSQL",
+      "server": "localhost",
+      "port": 5436,
+      "database": "bolivia",
+      "username": "postgres",
+      "password": "bolivia123",
+      "previewLimit": 50,
+      "connectionTimeout": 5
+    }
+  ],
+  "sqltools.useNodeRuntime": false,
+  "sqltools.autoOpenSessionFiles": false,
+  "files.associations": {
+    "*.sql": "sql"
+  }
+}
