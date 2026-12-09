@@ -3,3 +3,6 @@ informe/
 
 # Configuracion del modo red (IPs de cada computadora)
 red.env
+
+# Cache de Python
+__pycache__/
