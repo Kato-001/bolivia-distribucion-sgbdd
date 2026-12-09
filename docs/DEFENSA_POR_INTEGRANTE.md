@@ -9,7 +9,7 @@ Cada integrante tiene **un área del proyecto** de la que es responsable. Para c
 
 > **Muy importante:** cada uno debe **ejecutar su demostración al menos 2 veces antes de la defensa** y leer sus archivos. El ingeniero puede pedir "muéstrame dónde está eso en el código" o "ejecútalo otra vez cambiando un valor". Si lo practicaste, lo vas a poder hacer con tranquilidad.
 
-**Antes de practicar:** abre Docker Desktop y ejecuta `.\demo.ps1 iniciar` (pide usuario y clave). Cada integrante tiene su usuario: su nombre en minúsculas y la clave `bolivia2026` (ver [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md)). Con tu propio usuario solo puedes operar **tu** nodo; para practicar todos los comandos entra con `sergio` (ADMIN).
+**Antes de practicar:** abre Docker Desktop y ejecuta `.\demo.ps1 iniciar` (pide usuario y clave). Cada integrante tiene su usuario: su nombre en minúsculas y la clave `bolivia2026` (ver [PASO_A_PASO.md](PASO_A_PASO.md), Parte 2). Con tu propio usuario solo puedes operar **tu** nodo; para practicar todos los comandos entra con `sergio` (ADMIN).
 **Antes de la defensa real:** ejecuta `.\demo.ps1 reiniciar` para volver a los 50.000 datos limpios.
 
 ---

@@ -616,7 +616,7 @@ Banco de preguntas con respuestas listas para decir en voz alta. Están agrupada
 > Con `docker network disconnect`, que saca al contenedor de la red `bolivia_red`. El nodo **sigue encendido** pero aislado, igual que un corte del enlace de una sucursal. Es más realista que apagarlo.
 
 ### ⭐ ¿Funciona con los nodos en computadoras distintas?
-> Sí. En el **modo red** cada integrante corre su nodo en su laptop y se conectan por una VPN (Tailscale o Radmin) o la misma WiFi. El archivo `red.env` dice la IP de cada nodo. Las suscripciones de replicación, postgres_fdw y el coordinador 2PC usan esas IP en lugar de los nombres de contenedor. El diseño y el SQL son **exactamente los mismos**. Con `.\demo.ps1 monitor`, cada laptop ve en vivo qué nodos están en línea o caídos. Una caída real se demuestra desconectando la VPN de una laptop (ver `docs/MODO_RED.md`).
+> Sí. En el **modo red** cada integrante corre su nodo en su laptop y se conectan por una VPN (Tailscale o Radmin) o la misma WiFi. El archivo `red.env` dice la IP de cada nodo. Las suscripciones de replicación, postgres_fdw y el coordinador 2PC usan esas IP en lugar de los nombres de contenedor. El diseño y el SQL son **exactamente los mismos**. Con `.\demo.ps1 monitor`, cada laptop ve en vivo qué nodos están en línea o caídos. Una caída real se demuestra desconectando la VPN de una laptop (ver `docs/PASO_A_PASO.md`).
 
 ### ¿Cómo detectan que un nodo se cayó?
 > - **El monitor** se conecta a los 6 nodos cada 3 segundos, con 2 s de espera máxima. Si no responde, lo marca CAÍDO, y en La Paz la réplica de ese nodo aparece DESCONECTADA.
@@ -646,7 +646,7 @@ Banco de preguntas con respuestas listas para decir en voz alta. Están agrupada
 ### ¿Dónde está la documentación técnica que pide la rúbrica?
 > - **Manual de arquitectura:** `docs/arquitectura.md` (topología, modelo ER, fragmentos, replicación, 2PC, matriz CRUD y justificación).
 > - **Scripts DDL/DML:** carpeta `scripts/`.
-> - **Guía de despliegue:** `docs/INSTALACION.md`.
+> - **Guía de despliegue:** `docs/PASO_A_PASO.md` (Partes 1 y 3).
 > - **Guías de prueba:** `docs/PASO_A_PASO.md`.
 > - **Informe** en Word y PDF.
 
@@ -701,7 +701,7 @@ Reconocer las limitaciones y saber cómo se resolverían **suma puntos**: demues
 
 ## 11. Control de acceso y página web de monitoreo
 
-Detalle completo en [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
+Detalle completo en las Partes 2, 4 y 5 de [PASO_A_PASO.md](PASO_A_PASO.md).
 
 ### ¿Cualquiera puede usar el sistema?
 > No. Solo los trabajadores registrados en la tabla `trabajadores` del nodo central (La Paz). `.\demo.ps1 iniciar` enciende primero solo La Paz, pide usuario y clave y llama a `verificar_acceso()`. Si la persona no está registrada, está dada de baja, se equivoca de clave o entra desde una computadora no autorizada, el sistema **no se inicia** y el intento queda en la tabla `accesos`.

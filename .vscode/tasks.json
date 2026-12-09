@@ -307,6 +307,58 @@
         "focus": true
       },
       "problemMatcher": []
+    },
+    {
+      "label": "13. Encender nodo (la central puede 'todos')",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "encender",
+        "${input:nodoOTodos}"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "14. Apagar nodo (la central puede 'todos')",
+      "type": "shell",
+      "command": ".\\demo.ps1",
+      "args": [
+        "apagar",
+        "${input:nodoOTodos}"
+      ],
+      "options": {
+        "shell": {
+          "executable": "powershell.exe",
+          "args": [
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command"
+          ]
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "focus": true
+      },
+      "problemMatcher": []
     }
   ],
   "inputs": [
@@ -323,6 +375,21 @@
         "beni"
       ],
       "default": "beni"
+    },
+    {
+      "id": "nodoOTodos",
+      "type": "pickString",
+      "description": "Nodo (todos = solo la central / ADMIN)",
+      "options": [
+        "todos",
+        "lapaz",
+        "santacruz",
+        "cochabamba",
+        "tarija",
+        "oruro",
+        "beni"
+      ],
+      "default": "todos"
     }
   ]
 }

@@ -18,13 +18,9 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 
 | Documento | Para qué sirve |
 |---|---|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalación desde cero (WSL, Docker, Git) y cómo levantar el sistema |
-| [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md) | **Para la presentación.** Los 31 pasos en orden: comando, qué hace y qué debe aparecer |
+| [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md) | **Guía única, paso a paso:** instalar, usuarios y permisos, conectar las laptops por VPN, encender/apagar nodos con comandos, ver en la página web si cada computadora está conectada y en línea, trabajar desde VS Code y los 31 pasos de la presentación |
 | [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | **Para la defensa.** Parte 1: cómo hicimos cada escenario y cómo funciona. Parte 2: preguntas del ingeniero con respuestas |
 | [docs/DEFENSA_POR_INTEGRANTE.md](docs/DEFENSA_POR_INTEGRANTE.md) | **Defensa por integrante:** el área, el aporte, la demostración y 9 preguntas de cada uno |
-| [docs/USAR_DESDE_VSCODE.md](docs/USAR_DESDE_VSCODE.md) | **Trabajar desde VS Code:** conexiones SQLTools a los 6 nodos, consultas listas por nodo y comandos como tareas |
-| [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md) | **Página web de monitoreo y control de acceso:** registro de trabajadores, roles, auditoría y simulación de caídas desde el navegador |
-| [docs/MODO_RED.md](docs/MODO_RED.md) | **Modo red:** cada nodo en la laptop de un integrante, conectadas por VPN, con monitor en vivo de nodos caídos |
 | [docs/diagramas/](docs/diagramas/) | **Modelos en Enterprise Architect:** esquema global, modelos físicos (La Paz y regional), seguridad y despliegue (`BoliviaDistribucion.qea` + PNG). Se regeneran con `generar_diagramas_ea.ps1` con EA abierto |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
@@ -61,7 +57,7 @@ Abre PowerShell **en la carpeta del proyecto** y ejecuta:
 .\demo.ps1 iniciar
 ```
 
-Este comando primero enciende solo La Paz y pide **usuario y clave**: si la persona no está registrada como trabajador, el sistema **no se inicia** (ver [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md)). Luego:
+Este comando primero enciende solo La Paz y pide **usuario y clave**: si la persona no está registrada como trabajador, el sistema **no se inicia** (ver la Parte 2 de [docs/PASO_A_PASO.md](docs/PASO_A_PASO.md)). Luego:
 1. Descarga PostgreSQL 16 (solo la primera vez) y crea los 6 contenedores.
 2. Crea en cada nodo su esquema local, con los fragmentos restringidos por `CHECK`.
 3. Suscribe los nodos 2 a 6 al catálogo publicado por La Paz (replicación lógica).
@@ -74,8 +70,8 @@ Otros comandos útiles:
 
 ```powershell
 docker compose ps          # ver los nodos
-docker compose stop        # apagar (conserva los datos)
-docker compose start       # volver a encender
+.\demo.ps1 apagar todos    # apagar (conserva los datos); la central apaga tambien los nodos de las otras laptops
+.\demo.ps1 encender todos  # volver a encender (cada operador solo puede con su nodo: .\demo.ps1 encender beni)
 .\demo.ps1 reiniciar       # BORRAR todo y recrear desde cero
 ```
 

@@ -2,13 +2,15 @@
   BoliviaDistribucion S.A. - Herramienta de demostracion del SGBDD
   Uso:  .\demo.ps1 <comando> [argumentos]
 
-  ACCESO (solo trabajadores registrados en La Paz, ver docs/PANEL_Y_ACCESO.md):
+  ACCESO (solo trabajadores registrados en La Paz, ver docs/PASO_A_PASO.md):
   .\demo.ps1 iniciar [usuario] [clave]    Pide usuario y clave; si esta registrado enciende los 6 nodos
   .\demo.ps1 login [usuario] [clave]      Inicia sesion (dura 8 horas)
   .\demo.ps1 logout                       Cierra la sesion
   .\demo.ps1 quien                        Muestra quien tiene la sesion abierta y su rol
   .\demo.ps1 panel                        Abre la PAGINA WEB de monitoreo (http://localhost:8080)
 
+  .\demo.ps1 encender <nodo|todos>       Enciende nodos: el ADMIN (central) todos, cada operador SOLO el suyo
+  .\demo.ps1 apagar <nodo|todos>         Apaga nodos (mismos permisos; los datos se conservan)
   .\demo.ps1 estado                      Contenedores + ventas por nodo (desde La Paz)
   .\demo.ps1 psql <nodo>                  Abre la consola SQL de un nodo
   .\demo.ps1 sql <nodo> "<consulta>"      Ejecuta una consulta en un nodo
@@ -25,7 +27,7 @@
   .\demo.ps1 presentacion [paso]          MODO GUIADO: explica cada paso, lo ejecuta y dice que debe aparecer
   .\demo.ps1 monitor [producto]           PANEL EN VIVO: que nodos estan en linea o caidos (Ctrl+C para salir)
 
-  MODO RED (cada nodo en una computadora distinta, ver docs/MODO_RED.md):
+  MODO RED (cada nodo en una computadora distinta, ver docs/PASO_A_PASO.md):
   .\demo.ps1 red-ip                       Muestra la IP de esta computadora (para red.env)
   .\demo.ps1 red-firewall                 (Como administrador, una vez) Abre los puertos 5431-5436
   .\demo.ps1 red-nodo <nodo> [nodo...]    Enciende SOLO los nodos que corren en esta computadora
@@ -258,6 +260,38 @@ function Start-Central {
     return $antes
 }
 
+function Start-Panel {
+    # Enciende el panel web de ESTA computadora. En MODO RED le pasa la IP de los nodos de las demas.
+    # Ademas sirve de "agente": por el, la central enciende o apaga los nodos de esta computadora.
+    foreach ($n in 1..6) { Remove-Item "Env:NODO${n}_HOST", "Env:NODO${n}_PORT" -ErrorAction SilentlyContinue }
+    foreach ($c in $NODOS.Values) {
+        $n = $NUM[$c]
+        if (-not (Test-Local $c) -and $RED.ContainsKey($n)) {
+            Set-Item "Env:NODO${n}_HOST" $RED[$n]; Set-Item "Env:NODO${n}_PORT" (5430 + $n)
+        }
+    }
+    docker compose --progress quiet up -d panel *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Invoke-NodoRemoto([string]$c, [string]$accion, [string]$usuario, [string]$clave) {
+    # Pide al panel de la computadora duena del nodo que lo encienda o apague (API del panel, puerto 8080).
+    # El panel de esa PC vuelve a verificar usuario, clave y rol contra La Paz.
+    $url = "http://$($RED[$NUM[$c]]):8080"
+    $cuerpo = @{ usuario = $usuario; clave = $clave } | ConvertTo-Json
+    try {
+        Invoke-RestMethod -Uri "$url/api/login" -Method Post -Body $cuerpo -ContentType "application/json" `
+            -SessionVariable web -TimeoutSec 6 | Out-Null
+        Invoke-RestMethod -Uri "$url/api/nodo/$c/$accion" -Method Post -WebSession $web -TimeoutSec 30 | Out-Null
+        return $null
+    } catch {
+        $det = $null
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) { try { $det = ($_.ErrorDetails.Message | ConvertFrom-Json).error } catch { } }
+        if ($det) { return $det }
+        return "no responde $url (esa computadora no esta en la VPN, tiene Docker cerrado o su panel apagado)"
+    }
+}
+
 function Request-Login([string]$u, [string]$p, [string]$accion) {
     # Verifica usuario, clave y computadora (IP) en La Paz. Si es valido, guarda la sesion.
     if (-not (Test-CentralAlcanzable)) {
@@ -384,15 +418,7 @@ switch ($cmd) {
 
     "panel" {
         # En MODO RED el panel contacta por IP a los nodos de otras computadoras
-        foreach ($n in 1..6) { Remove-Item "Env:NODO${n}_HOST", "Env:NODO${n}_PORT" -ErrorAction SilentlyContinue }
-        foreach ($c in $NODOS.Values) {
-            $n = $NUM[$c]
-            if (-not (Test-Local $c) -and $RED.ContainsKey($n)) {
-                Set-Item "Env:NODO${n}_HOST" $RED[$n]; Set-Item "Env:NODO${n}_PORT" (5430 + $n)
-            }
-        }
-        docker compose --progress quiet up -d panel
-        if ($LASTEXITCODE -ne 0) { Write-Host "No se pudo encender el panel." -ForegroundColor Red; exit 1 }
+        if (-not (Start-Panel)) { Write-Host "No se pudo encender el panel." -ForegroundColor Red; exit 1 }
         Write-Host "Panel web en http://localhost:8080  (entra con tu usuario y clave de trabajador)" -ForegroundColor Green
         Write-Host "Desde otra computadora de la VPN: http://$(Get-IpPrincipal):8080" -ForegroundColor DarkGray
         Start-Sleep -Seconds 2
@@ -416,6 +442,71 @@ switch ($cmd) {
         docker wait configurador | Out-Null
         docker logs configurador
         Write-Host "`nPanel web de monitoreo: http://localhost:8080  (o .\demo.ps1 panel)" -ForegroundColor Green
+    }
+
+    { $_ -in @("encender", "apagar") } {
+        # La central (ADMIN) enciende o apaga cualquier nodo, tambien los de otras computadoras.
+        # Un OPERADOR solo puede con el nodo del que es responsable.
+        if ($Args2.Count -lt 1) {
+            Write-Host "Uso: .\demo.ps1 $cmd <nodo> [nodo...]   o   .\demo.ps1 $cmd todos" -ForegroundColor Yellow; exit 1
+        }
+        $conts = if ($Args2[0].ToLower() -eq "todos") { @($NODOS.Values) } else { @($Args2 | ForEach-Object { Get-Contenedor $_ }) }
+        $texto = ("$cmd $($Args2 -join ' ')").Trim()
+        # 1) Identificacion (La Paz guarda el registro de trabajadores)
+        if (-not (Get-Sesion)) {
+            Write-Titulo "Identificacion del trabajador"
+            if (Test-Local "nodo1_lapaz") { Start-Central | Out-Null }
+            if (-not (Request-Login $env:DEMO_USUARIO $env:DEMO_CLAVE "login para: $texto")) { exit 1 }
+        }
+        $s = Get-Sesion
+        # 2) Permisos
+        $ajenos = @($conts | Where-Object { $s.rol -ne "ADMIN" -and -not ($s.rol -eq "OPERADOR" -and $NUM[$_] -eq [int]$s.nodo) })
+        if ($ajenos.Count -gt 0) {
+            $propio = if ($s.rol -eq "OPERADOR") { " Solo puede con su nodo: $($NOMBRE[[int]$s.nodo])." } else { "" }
+            Write-Host "PERMISO DENEGADO: $($s.usuario) (rol $($s.rol)) no puede $cmd $($ajenos -join ', ').$propio" -ForegroundColor Red
+            Write-Host "Solo la central (ADMIN) enciende y apaga todos los nodos." -ForegroundColor Yellow
+            Write-Auditoria $texto "DENEGADO" "solo el ADMIN o el operador de ese nodo"
+            exit 1
+        }
+        if ($cmd -eq "apagar") { Write-Auditoria $texto }   # antes de que La Paz se apague
+        # 3) Orden: al encender, La Paz primero (verifica a los trabajadores); al apagar, La Paz al final
+        $lp = @($conts | Where-Object { $_ -eq "nodo1_lapaz" }); $otros = @($conts | Where-Object { $_ -ne "nodo1_lapaz" })
+        $conts = if ($cmd -eq "encender") { $lp + $otros } else { $otros + $lp }
+        $verbo = if ($cmd -eq "encender") { "ENCENDIDO" } else { "APAGADO" }
+        Write-Titulo "$(if ($cmd -eq 'encender') { 'Encendiendo' } else { 'Apagando' }): $($conts -join ', ')"
+        $clave = $null
+        $ok = 0
+        foreach ($c in $conts) {
+            $n = $NUM[$c]
+            if (Test-Local $c) {
+                if ($cmd -eq "encender") {
+                    docker compose --progress quiet up -d $c *> $null
+                    $rc = $LASTEXITCODE
+                    for ($i = 0; $i -lt 60; $i++) {
+                        if ((docker inspect -f "{{.State.Health.Status}}" $c 2>$null) -eq "healthy") { break }
+                        Start-Sleep -Seconds 2
+                    }
+                } else { docker compose --progress quiet stop $c *> $null; $rc = $LASTEXITCODE }
+                if ($rc -eq 0) { $ok++; Write-Host ("  {0,-22} {1,-22} {2}" -f $NOMBRE[$n], "esta computadora", $verbo) -ForegroundColor Green }
+                else { Write-Host ("  {0,-22} {1,-22} ERROR de Docker" -f $NOMBRE[$n], "esta computadora") -ForegroundColor Red }
+            } elseif ($RED.ContainsKey($n)) {
+                # El nodo esta en la laptop de un companero: se le pide a SU panel (se confirma la clave una vez)
+                if (-not $clave) {
+                    $clave = if ($script:CREDENCIAL) { $script:CREDENCIAL[1] } elseif ($env:DEMO_CLAVE) { $env:DEMO_CLAVE } else {
+                        $sec = Read-Host "Confirma la clave de $($s.usuario) para controlar las otras computadoras" -AsSecureString
+                        [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)) }
+                }
+                $err = Invoke-NodoRemoto $c $cmd $s.usuario $clave
+                if (-not $err) { $ok++; Write-Host ("  {0,-22} {1,-22} {2} (por la VPN)" -f $NOMBRE[$n], $RED[$n], $verbo) -ForegroundColor Green }
+                else { Write-Host ("  {0,-22} {1,-22} NO SE PUDO: {2}" -f $NOMBRE[$n], $RED[$n], $err) -ForegroundColor Red }
+            } else {
+                Write-Host ("  {0,-22} no esta en esta computadora ni tiene IP en red.env" -f $NOMBRE[$n]) -ForegroundColor Yellow
+            }
+        }
+        if ($cmd -eq "encender") { Write-Auditoria $texto }   # La Paz ya esta encendida
+        Write-Host ""
+        $color = if ($ok -eq $conts.Count) { "Green" } else { "Yellow" }
+        Write-Host "$ok de $($conts.Count) nodos $($verbo.ToLower()). Miralo en la pagina (.\demo.ps1 panel) o en .\demo.ps1 monitor" -ForegroundColor $color
     }
 
     "estado" {
@@ -877,6 +968,10 @@ cat /tmp/monitor_*
                 Start-Sleep -Seconds 2
             }
             Write-Host "  $c -> $(docker inspect -f '{{.State.Health.Status}}' $c)" -ForegroundColor Green
+        }
+        # El panel de esta PC queda encendido: por el, la central puede encender o apagar este nodo
+        if ($RED.Count -gt 0 -and (Start-Panel)) {
+            Write-Host "Panel de esta computadora encendido (puerto 8080): la central ya puede encender/apagar tu nodo." -ForegroundColor DarkGray
         }
         & $PSCommandPath red-ip
         Write-Host "Cuando los 6 nodos esten encendidos, la PC de La Paz ejecuta: .\demo.ps1 red-configurar" -ForegroundColor Cyan
