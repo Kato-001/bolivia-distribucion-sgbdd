@@ -615,6 +615,14 @@ Banco de preguntas con respuestas listas para decir en voz alta. Están agrupada
 ### ¿Cómo simulan la caída de red?
 > Con `docker network disconnect`, que saca al contenedor de la red `bolivia_red`. El nodo **sigue encendido** pero aislado, igual que un corte del enlace de una sucursal. Es más realista que apagarlo.
 
+### ⭐ ¿Funciona con los nodos en computadoras distintas?
+> Sí. En el **modo red** cada integrante corre su nodo en su laptop y se conectan por una VPN (Tailscale o Radmin) o la misma WiFi. El archivo `red.env` dice la IP de cada nodo. Las suscripciones de replicación, postgres_fdw y el coordinador 2PC usan esas IP en lugar de los nombres de contenedor. El diseño y el SQL son **exactamente los mismos**. Con `.\demo.ps1 monitor`, cada laptop ve en vivo qué nodos están en línea o caídos. Una caída real se demuestra desconectando la VPN de una laptop (ver `docs/MODO_RED.md`).
+
+### ¿Cómo detectan que un nodo se cayó?
+> - **El monitor** se conecta a los 6 nodos cada 3 segundos, con 2 s de espera máxima. Si no responde, lo marca CAÍDO, y en La Paz la réplica de ese nodo aparece DESCONECTADA.
+> - **Las consultas:** `resumen_ventas_por_nodo()` marca el nodo `SIN CONEXION`.
+> - **El coordinador 2PC** tiene límites de tiempo en cada fase (conexión 3 s, PREPARE y COMMIT 8 s). Si un participante no contesta, lo trata como un voto NO y aborta.
+
 ### ¿Dónde se configura cada nodo?
 > En `docker-compose.yml`: cada nodo tiene variables como `NODO_ID` y `NODO_DEPTOS` (los departamentos que acepta). El script `00_init_nodo.sh` las usa para crear el esquema y los `CHECK` de fragmentación.
 

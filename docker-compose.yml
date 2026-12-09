@@ -181,6 +181,18 @@ services:
     volumes:
       - ./coordinador:/app
 
+  # ---------- Cliente SQL (solo MODO RED) ----------
+  # En una computadora que no tiene ningun nodo, demo.ps1 lo enciende para
+  # poder consultar a los nodos de las otras computadoras (psql).
+  cliente:
+    image: postgres:16
+    container_name: bolivia_cliente
+    profiles: ["herramientas"]
+    networks: [bolivia_red]
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - ./scripts:/scripts:ro
+
 networks:
   bolivia_red:
     name: bolivia_red

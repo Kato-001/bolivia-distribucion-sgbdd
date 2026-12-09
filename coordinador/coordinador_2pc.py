@@ -17,9 +17,11 @@ Uso (desde la carpeta del proyecto):
 """
 import argparse
 import os
+import signal
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 
 import psycopg
 from psycopg import sql
@@ -34,6 +36,11 @@ NODOS = {
     5: ("Nodo 5 - Oruro", "nodo5_oruro"),
     6: ("Nodo 6 - Beni", "nodo6_beni"),
 }
+# Direccion de cada nodo. En una sola PC es el nombre del contenedor y el
+# puerto 5432. En MODO RED (varias computadoras) demo.ps1 pasa la IP y el
+# puerto de cada nodo con las variables NODOn_HOST y NODOn_PORT.
+DIRECCION = {n: (os.environ.get(f"NODO{n}_HOST", cont), int(os.environ.get(f"NODO{n}_PORT", "5432")))
+             for n, (_, cont) in NODOS.items()}
 DEPTO_A_NODO = {"LP": 1, "SC": 2, "CB": 3, "TJ": 4, "CH": 4,
                 "OR": 5, "PO": 5, "BE": 6, "PA": 6}
 NODO_CENTRAL = 1
@@ -62,11 +69,35 @@ class ErrorTraspaso(Exception):
     pass
 
 
+class SinRespuesta(Exception):
+    """El nodo no contesto dentro del limite de tiempo."""
+
+
+def _alarma(signum, frame):
+    raise SinRespuesta("el nodo no respondio a tiempo")
+
+
+signal.signal(signal.SIGALRM, _alarma)
+
+
+@contextmanager
+def limite(segundos):
+    """Limite de tiempo para una operacion sobre un nodo remoto.
+    Si la red se corta de forma que el otro lado acepta los datos pero nunca
+    responde (por ejemplo, el puerto publicado por Docker en otra PC), sin
+    este limite el coordinador esperaria para siempre."""
+    signal.alarm(segundos)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+
+
 def conectar(nodo_id):
     """Conexion con tiempos cortos para detectar rapido un nodo caido."""
-    _, host = NODOS[nodo_id]
+    host, port = DIRECCION[nodo_id]
     return psycopg.connect(
-        host=host, port=5432, dbname="bolivia", user="postgres", password=PASSWORD,
+        host=host, port=port, dbname="bolivia", user="postgres", password=PASSWORD,
         autocommit=True,              # controlamos BEGIN / PREPARE a mano
         connect_timeout=3,
         keepalives=1, keepalives_idle=2, keepalives_interval=1, keepalives_count=2,
@@ -149,38 +180,44 @@ def traspaso(origen, destino, producto, cantidad, pausa=0, pausa_commit=0):
 
         # ---------------- Operaciones locales ----------------
         titulo("EJECUCION: operaciones dentro de cada transaccion local")
-        co.execute("BEGIN")
-        fila = co.execute(
-            """SELECT i.id_almacen, i.stock_actual
-                 FROM inventario i JOIN almacenes a USING (id_almacen)
-                WHERE a.departamento_id = %s AND i.id_producto = %s
-                ORDER BY i.id_almacen LIMIT 1
-                  FOR UPDATE OF i""", (origen, producto)).fetchone()
-        if not fila:
-            raise ErrorTraspaso(f"El producto {producto} no tiene inventario en {origen}")
-        alm_ori, stock = fila
-        if stock < cantidad:
-            raise ErrorTraspaso(f"Stock insuficiente en {origen}: hay {stock}, se piden {cantidad}")
-        co.execute("UPDATE inventario SET stock_actual = stock_actual - %s "
-                   "WHERE id_almacen = %s AND id_producto = %s", (cantidad, alm_ori, producto))
-        co.execute("INSERT INTO traspasos (gid, tipo, id_almacen, id_producto, cantidad, nodo_contraparte) "
-                   "VALUES (%s, 'SALIDA', %s, %s, %s, %s)", (gid, alm_ori, producto, cantidad, nom_des))
+        # 25 s: el SELECT ... FOR UPDATE puede esperar un bloqueo hasta 20 s (lock_timeout)
+        with limite(25):
+            co.execute("BEGIN")
+            fila = co.execute(
+                """SELECT i.id_almacen, i.stock_actual
+                     FROM inventario i JOIN almacenes a USING (id_almacen)
+                    WHERE a.departamento_id = %s AND i.id_producto = %s
+                    ORDER BY i.id_almacen LIMIT 1
+                      FOR UPDATE OF i""", (origen, producto)).fetchone()
+            if not fila:
+                raise ErrorTraspaso(f"El producto {producto} no tiene inventario en {origen}")
+            alm_ori, stock = fila
+            if stock < cantidad:
+                raise ErrorTraspaso(f"Stock insuficiente en {origen}: hay {stock}, se piden {cantidad}")
+            co.execute("UPDATE inventario SET stock_actual = stock_actual - %s "
+                       "WHERE id_almacen = %s AND id_producto = %s", (cantidad, alm_ori, producto))
+            co.execute("INSERT INTO traspasos (gid, tipo, id_almacen, id_producto, cantidad, nodo_contraparte) "
+                       "VALUES (%s, 'SALIDA', %s, %s, %s, %s)", (gid, alm_ori, producto, cantidad, nom_des))
         ok(f"{nom_ori}: stock {stock} -> {stock - cantidad} (bloqueado, sin confirmar)")
 
-        cd.execute("BEGIN")
-        fila = cd.execute("SELECT id_almacen FROM almacenes WHERE departamento_id = %s "
-                          "ORDER BY id_almacen LIMIT 1", (destino,)).fetchone()
-        if not fila:
-            raise ErrorTraspaso(f"No existe almacen en {destino}")
-        alm_des = fila[0]
-        nuevo = cd.execute(
-            """INSERT INTO inventario (id_almacen, id_producto, stock_actual, stock_minimo)
-               VALUES (%s, %s, %s, 10)
-               ON CONFLICT (id_almacen, id_producto)
-               DO UPDATE SET stock_actual = inventario.stock_actual + EXCLUDED.stock_actual
-               RETURNING stock_actual""", (alm_des, producto, cantidad)).fetchone()[0]
-        cd.execute("INSERT INTO traspasos (gid, tipo, id_almacen, id_producto, cantidad, nodo_contraparte) "
-                   "VALUES (%s, 'ENTRADA', %s, %s, %s, %s)", (gid, alm_des, producto, cantidad, nom_ori))
+        try:
+            with limite(25):
+                cd.execute("BEGIN")
+                fila = cd.execute("SELECT id_almacen FROM almacenes WHERE departamento_id = %s "
+                                  "ORDER BY id_almacen LIMIT 1", (destino,)).fetchone()
+                if not fila:
+                    raise ErrorTraspaso(f"No existe almacen en {destino}")
+                alm_des = fila[0]
+                nuevo = cd.execute(
+                    """INSERT INTO inventario (id_almacen, id_producto, stock_actual, stock_minimo)
+                       VALUES (%s, %s, %s, 10)
+                       ON CONFLICT (id_almacen, id_producto)
+                       DO UPDATE SET stock_actual = inventario.stock_actual + EXCLUDED.stock_actual
+                       RETURNING stock_actual""", (alm_des, producto, cantidad)).fetchone()[0]
+                cd.execute("INSERT INTO traspasos (gid, tipo, id_almacen, id_producto, cantidad, nodo_contraparte) "
+                           "VALUES (%s, 'ENTRADA', %s, %s, %s, %s)", (gid, alm_des, producto, cantidad, nom_ori))
+        except SinRespuesta:
+            raise ErrorTraspaso(f"{nom_des} no responde")
         ok(f"{nom_des}: stock {nuevo - cantidad} -> {nuevo} (bloqueado, sin confirmar)")
 
         if pausa:
@@ -193,7 +230,8 @@ def traspaso(origen, destino, producto, cantidad, pausa=0, pausa_commit=0):
         for n in (n_ori, n_des):
             info(f"Enviando PREPARE TRANSACTION a {NODOS[n][0]} ...")
             try:
-                participantes[n].execute(sql.SQL("PREPARE TRANSACTION {}").format(sql.Literal(gid)))
+                with limite(8):
+                    participantes[n].execute(sql.SQL("PREPARE TRANSACTION {}").format(sql.Literal(gid)))
             except Exception as e:
                 raise ErrorTraspaso(f"{NODOS[n][0]} no pudo preparar / perdio conexion ({type(e).__name__})")
             preparados.append(n)
@@ -213,10 +251,12 @@ def traspaso(origen, destino, producto, cantidad, pausa=0, pausa_commit=0):
         for n, conn in participantes.items():
             try:
                 if n in preparados:
-                    conn.execute(sql.SQL("ROLLBACK PREPARED {}").format(sql.Literal(gid)))
+                    with limite(8):
+                        conn.execute(sql.SQL("ROLLBACK PREPARED {}").format(sql.Literal(gid)))
                     ok(f"ROLLBACK PREPARED ejecutado en {NODOS[n][0]}")
                 else:
-                    conn.execute("ROLLBACK")
+                    with limite(5):
+                        conn.execute("ROLLBACK")
                     ok(f"ROLLBACK ejecutado en {NODOS[n][0]}")
             except Exception:
                 info(f"{NODOS[n][0]} inalcanzable: su transaccion NO fue preparada, "
@@ -240,7 +280,8 @@ def traspaso(origen, destino, producto, cantidad, pausa=0, pausa_commit=0):
     pendientes = []
     for n in (n_ori, n_des):
         try:
-            participantes[n].execute(sql.SQL("COMMIT PREPARED {}").format(sql.Literal(gid)))
+            with limite(8):
+                participantes[n].execute(sql.SQL("COMMIT PREPARED {}").format(sql.Literal(gid)))
             ok(f"COMMIT PREPARED en {NODOS[n][0]}")
         except Exception as e:
             pendientes.append(NODOS[n][0])
@@ -274,21 +315,26 @@ def recuperar():
             mal(f"{nombre}: sin conexion")
             inalcanzables.append(nombre)
             continue
-        gids = [r[0] for r in conn.execute(
-            "SELECT gid FROM pg_prepared_xacts WHERE gid LIKE 'trp_%%' ORDER BY prepared").fetchall()]
-        if not gids:
-            ok(f"{nombre}: sin transacciones pendientes")
-        for gid in gids:
-            decision = bitacora.consultar(gid)
-            if decision in ("DECISION_COMMIT", "PENDIENTE_COMMIT", "COMPLETADO"):
-                conn.execute(sql.SQL("COMMIT PREPARED {}").format(sql.Literal(gid)))
-                ok(f"{nombre}: {gid} -> COMMIT PREPARED (la bitacora dice {decision})")
-                resueltas.append((gid, "commit"))
-            else:
-                conn.execute(sql.SQL("ROLLBACK PREPARED {}").format(sql.Literal(gid)))
-                ok(f"{nombre}: {gid} -> ROLLBACK PREPARED (la bitacora dice {decision})")
-                resueltas.append((gid, "rollback"))
-        conn.close()
+        try:
+            with limite(15):
+                gids = [r[0] for r in conn.execute(
+                    "SELECT gid FROM pg_prepared_xacts WHERE gid LIKE 'trp_%%' ORDER BY prepared").fetchall()]
+                if not gids:
+                    ok(f"{nombre}: sin transacciones pendientes")
+                for gid in gids:
+                    decision = bitacora.consultar(gid)
+                    if decision in ("DECISION_COMMIT", "PENDIENTE_COMMIT", "COMPLETADO"):
+                        conn.execute(sql.SQL("COMMIT PREPARED {}").format(sql.Literal(gid)))
+                        ok(f"{nombre}: {gid} -> COMMIT PREPARED (la bitacora dice {decision})")
+                        resueltas.append((gid, "commit"))
+                    else:
+                        conn.execute(sql.SQL("ROLLBACK PREPARED {}").format(sql.Literal(gid)))
+                        ok(f"{nombre}: {gid} -> ROLLBACK PREPARED (la bitacora dice {decision})")
+                        resueltas.append((gid, "rollback"))
+            conn.close()
+        except SinRespuesta:
+            mal(f"{nombre}: dejo de responder")
+            inalcanzables.append(nombre)
 
     if not inalcanzables:
         for gid, accion in resueltas:

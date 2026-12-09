@@ -17,6 +17,13 @@
   .\demo.ps1 mas-ventas <nodo> <cantidad> Carga MAS ventas de prueba en un nodo (escalabilidad)
   .\demo.ps1 reiniciar                    BORRA todo y vuelve a crear el sistema desde cero
   .\demo.ps1 presentacion [paso]          MODO GUIADO: explica cada paso, lo ejecuta y dice que debe aparecer
+  .\demo.ps1 monitor [producto]           PANEL EN VIVO: que nodos estan en linea o caidos (Ctrl+C para salir)
+
+  MODO RED (cada nodo en una computadora distinta, ver docs/MODO_RED.md):
+  .\demo.ps1 red-ip                       Muestra la IP de esta computadora (para red.env)
+  .\demo.ps1 red-firewall                 (Como administrador, una vez) Abre los puertos 5431-5436
+  .\demo.ps1 red-nodo <nodo> [nodo...]    Enciende SOLO los nodos que corren en esta computadora
+  .\demo.ps1 red-configurar               (Solo en la PC de La Paz) Conecta y configura los 6 nodos
 
   Nodos: lapaz, santacruz, cochabamba, tarija, oruro, beni
 #>
@@ -61,8 +68,95 @@ function Get-Contenedor([string]$n) {
     Write-Host "Nodo desconocido '$n'. Usa: $($NODOS.Keys -join ', ')" -ForegroundColor Red; exit 1
 }
 
-function Invoke-Sql([string]$contenedor, [string]$consulta) {
-    docker exec -i $contenedor psql -U postgres -d bolivia -c $consulta
+# =====================================================================
+#  MODO RED: si existe red.env, los nodos que NO estan en esta computadora
+#  se contactan por IP (VPN o WiFi). Puerto de cada nodo: 5430 + numero.
+#  Sin red.env todo funciona en una sola PC, como siempre.
+# =====================================================================
+$NUM = @{ nodo1_lapaz = 1; nodo2_santacruz = 2; nodo3_cochabamba = 3; nodo4_tarija = 4; nodo5_oruro = 5; nodo6_beni = 6 }
+$NOMBRE = @{ 1 = "Nodo 1 - La Paz"; 2 = "Nodo 2 - Santa Cruz"; 3 = "Nodo 3 - Cochabamba"
+             4 = "Nodo 4 - Tarija"; 5 = "Nodo 5 - Oruro"; 6 = "Nodo 6 - Beni" }
+$CLAVE_PG = "bolivia123"
+$RED = @{}
+$ARCHIVO_RED = Join-Path $PSScriptRoot "red.env"
+if (Test-Path $ARCHIVO_RED) {
+    foreach ($l in Get-Content $ARCHIVO_RED) {
+        if ($l -match '^\s*NODO(\d)_HOST\s*=\s*([^\s#]+)') { $RED[[int]$Matches[1]] = $Matches[2] }
+    }
+}
+$script:LOCALES = $null
+
+function Get-Locales {
+    # Nodos cuyo contenedor existe en ESTA computadora (encendido o apagado)
+    if ($null -eq $script:LOCALES) {
+        $todos = @(docker ps -a --format "{{.Names}}" 2>$null | Where-Object { $NUM.ContainsKey($_) })
+        # DEMO_REMOTOS (solo para probar el modo red en una PC): trata esos nodos como si estuvieran en otra
+        $fuera = @(); if ($env:DEMO_REMOTOS) { $fuera = $env:DEMO_REMOTOS -split ',' | ForEach-Object { Get-Contenedor $_.Trim() } }
+        $script:LOCALES = @($todos | Where-Object { $fuera -notcontains $_ })
+    }
+    return $script:LOCALES
+}
+
+function Test-Local([string]$c) { return (Get-Locales) -contains $c }
+
+function Get-Direccion([string]$c) {
+    # Como se llega a un nodo DESDE los contenedores de esta PC
+    if (Test-Local $c) { return @($c, 5432) }
+    $n = $NUM[$c]
+    if (-not $RED.ContainsKey($n)) {
+        Write-Host "El nodo $c no esta en esta computadora y no hay IP para el en red.env (NODO${n}_HOST)." -ForegroundColor Red
+        exit 1
+    }
+    return @($RED[$n], (5430 + $n))
+}
+
+function Get-Cliente([switch]$SinEncender) {
+    # Contenedor de esta PC conectado a bolivia_red cuyo psql se usa como cliente:
+    # un nodo local o, si esta PC no tiene nodos (modo red), el contenedor bolivia_cliente
+    $con = @(docker ps --filter "network=bolivia_red" --format "{{.Names}}" 2>$null)
+    $nodos = @($con | Where-Object { Test-Local $_ })
+    if ($nodos -contains "nodo1_lapaz") { return "nodo1_lapaz" }
+    if ($nodos.Count -gt 0) { return $nodos[0] }
+    if ($con -contains "bolivia_cliente") { return "bolivia_cliente" }
+    if ($SinEncender) { return $null }
+    if ($RED.Count -eq 0) {
+        Write-Host "No hay ningun nodo encendido en esta computadora. Ejecuta: .\demo.ps1 iniciar" -ForegroundColor Red
+        exit 1
+    }
+    docker compose --progress quiet up -d cliente *> $null
+    if ($LASTEXITCODE -ne 0) { Write-Host "No se pudo encender el contenedor cliente." -ForegroundColor Red; exit 1 }
+    return "bolivia_cliente"
+}
+
+function Get-ConexionRemota([string]$c) {
+    $d = Get-Direccion $c
+    return "host=$($d[0]) port=$($d[1]) dbname=bolivia user=postgres connect_timeout=3"
+}
+
+function Invoke-Sql([string]$contenedor, [string]$consulta, [switch]$Valor) {
+    $op = @(); if ($Valor) { $op = @("-tA") }
+    if (Test-Local $contenedor) {
+        docker exec -i $contenedor psql -U postgres -d bolivia @op -c $consulta
+    } else {
+        docker exec -i -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota $contenedor) @op -c $consulta
+    }
+}
+
+function Get-EnvCoordinador {
+    # Direccion de cada nodo para el coordinador 2PC (en una PC: valores por defecto)
+    $e = @()
+    foreach ($c in $NUM.Keys) {
+        if ((Test-Local $c) -or -not $RED.ContainsKey($NUM[$c])) { continue }
+        $d = Get-Direccion $c
+        $e += @("-e", "NODO$($NUM[$c])_HOST=$($d[0])", "-e", "NODO$($NUM[$c])_PORT=$($d[1])")
+    }
+    return $e
+}
+
+function Show-NoLocal([string]$c, [string]$accion) {
+    Write-Host "El nodo $c esta en OTRA computadora: no se puede $accion desde aqui." -ForegroundColor Yellow
+    Write-Host "Pidele a su companero que ejecute en SU computadora:  .\demo.ps1 $Comando $($Args2[0])" -ForegroundColor Yellow
+    Write-Host "(o que desconecte su WiFi / VPN: es una caida de red REAL)." -ForegroundColor Yellow
 }
 
 function Write-Titulo([string]$t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
@@ -80,8 +174,12 @@ switch ($Comando.ToLower()) {
 
     "estado" {
         Write-Titulo "Contenedores"
-        docker ps -a --filter "network=bolivia_red" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+        docker ps -a --filter "name=nodo" --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
         foreach ($c in $NODOS.Values) {
+            if (-not (Test-Local $c)) {
+                if ($RED.ContainsKey($NUM[$c])) { Write-Host "  $c -> en otra computadora ($((Get-Direccion $c) -join ':'))" -ForegroundColor DarkCyan }
+                continue
+            }
             $redes = docker inspect -f "{{range `$k, `$v := .NetworkSettings.Networks}}{{`$k}} {{end}}" $c 2>$null
             if ($redes -notmatch "bolivia_red") { Write-Host "  $c -> RED CORTADA (aislado)" -ForegroundColor Yellow }
         }
@@ -91,7 +189,8 @@ switch ($Comando.ToLower()) {
 
     "psql" {
         $c = Get-Contenedor $Args2[0]
-        docker exec -it $c psql -U postgres -d bolivia
+        if (Test-Local $c) { docker exec -it $c psql -U postgres -d bolivia }
+        else { docker exec -it -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota $c) }
     }
 
     "sql" {
@@ -103,12 +202,14 @@ switch ($Comando.ToLower()) {
 
     "cortar" {
         $c = Get-Contenedor $Args2[0]
+        if (-not (Test-Local $c)) { Show-NoLocal $c "cortar su red"; exit 1 }
         docker network disconnect bolivia_red $c
         Write-Host "Red cortada: $c esta aislado del resto del pais (sigue encendido)." -ForegroundColor Yellow
     }
 
     "reconectar" {
         $c = Get-Contenedor $Args2[0]
+        if (-not (Test-Local $c)) { Show-NoLocal $c "reconectar su red"; exit 1 }
         docker network connect bolivia_red $c
         Write-Host "Red restaurada: $c vuelve a estar en linea." -ForegroundColor Green
     }
@@ -128,18 +229,32 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
         if ($Args2.Count -lt 4) { Write-Host "Uso: .\demo.ps1 traspaso SC BE 10 5 [pausa_segundos]"; exit 1 }
         $extra = @()
         if ($Args2.Count -ge 5) { $extra = @("--pausa", $Args2[4]) }
-        docker compose --progress quiet run --rm coordinador traspaso --origen $Args2[0] --destino $Args2[1] `
+        $ce = Get-EnvCoordinador
+        docker compose --progress quiet run --rm @ce coordinador traspaso --origen $Args2[0] --destino $Args2[1] `
             --producto $Args2[2] --cantidad $Args2[3] @extra
     }
 
     "caida-traspaso" {
         Write-Titulo "DEMO: Beni pierde la conexion a mitad del traspaso Santa Cruz -> Beni"
-        docker compose --progress quiet run --rm coordinador stock --producto 10
+        $ce = Get-EnvCoordinador
+        if (-not (Test-Local "nodo6_beni")) {
+            # MODO RED: Beni esta en otra computadora; su companero corta la red de verdad
+            Write-Host "Beni esta en OTRA computadora. Cuando aparezca la PAUSA DE DEMOSTRACION," -ForegroundColor Yellow
+            Write-Host "su companero debe desconectar su WiFi o VPN (o ejecutar .\demo.ps1 cortar beni en su PC)." -ForegroundColor Yellow
+            docker compose --progress quiet run --rm @ce coordinador traspaso --origen SC --destino BE --producto 10 --cantidad 25 --pausa 20
+            Write-Titulo "Comprobacion en Santa Cruz: el stock NO cambio (rollback automatico)"
+            Invoke-Sql "nodo2_santacruz" "SELECT a.departamento_id, i.id_producto, i.stock_actual FROM inventario i JOIN almacenes a USING (id_almacen) WHERE i.id_producto = 10; SELECT gid, prepared FROM pg_prepared_xacts;"
+            Write-Titulo "Bitacora del coordinador (La Paz)"
+            Invoke-Sql "nodo1_lapaz" "SELECT gid, origen, destino, cantidad, estado, detalle FROM coordinador_2pc_log ORDER BY creado DESC LIMIT 3;"
+            Write-Host "Ahora Beni puede volver a conectarse." -ForegroundColor Green
+            exit 0
+        }
+        docker compose --progress quiet run --rm @ce coordinador stock --producto 10
         $job = Start-Job -ScriptBlock {
-            param($dir, $path)
+            param($dir, $path, $ce)
             Set-Location $dir; $env:Path = $path; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-            docker compose --progress quiet run --rm -T coordinador traspaso --origen SC --destino BE --producto 10 --cantidad 25 --pausa 12 2>&1
-        } -ArgumentList $PSScriptRoot, $env:Path
+            docker compose --progress quiet run --rm -T @ce coordinador traspaso --origen SC --destino BE --producto 10 --cantidad 25 --pausa 12 2>&1
+        } -ArgumentList $PSScriptRoot, $env:Path, $ce
         Write-Host "Coordinador iniciado; en 8 segundos se cortara la red de Beni..." -ForegroundColor Yellow
         Start-Sleep -Seconds 8
         docker network disconnect bolivia_red nodo6_beni
@@ -154,7 +269,8 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
     }
 
     "stock" {
-        docker compose --progress quiet run --rm coordinador stock --producto $Args2[0]
+        $ce = Get-EnvCoordinador
+        docker compose --progress quiet run --rm @ce coordinador stock --producto $Args2[0]
     }
 
     "mas-ventas" {
@@ -163,7 +279,11 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
         $n = [int]$Args2[1]
         Write-Titulo "Cargando $n ventas nuevas en $c"
         $t = Measure-Command {
-            docker exec -i $c psql -U postgres -d bolivia -q -v ON_ERROR_STOP=1 -v n=$n -f /scripts/06_mas_ventas.sql | Out-Host
+            if (Test-Local $c) {
+                docker exec -i $c psql -U postgres -d bolivia -q -v ON_ERROR_STOP=1 -v n=$n -f /scripts/06_mas_ventas.sql | Out-Host
+            } else {
+                docker exec -i -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota $c) -q -v ON_ERROR_STOP=1 -v n=$n -f /scripts/06_mas_ventas.sql | Out-Host
+            }
         }
         Write-Host ("Tiempo de carga: {0:N1} segundos" -f $t.TotalSeconds) -ForegroundColor Green
         Write-Titulo "Total nacional visto desde La Paz"
@@ -171,7 +291,8 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
     }
 
     "recuperar" {
-        docker compose --progress quiet run --rm coordinador recuperar
+        $ce = Get-EnvCoordinador
+        docker compose --progress quiet run --rm @ce coordinador recuperar
     }
 
     "catalogo" {
@@ -184,7 +305,7 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
             Write-Titulo "Precio en cada nodo (lectura $i, +$i s)"
             foreach ($k in $NODOS.Keys) {
                 $c = $NODOS[$k]
-                $p = docker exec $c psql -U postgres -d bolivia -tAc "SELECT precio_unitario FROM productos_catalogo WHERE id_producto = $id" 2>$null
+                $p = Invoke-Sql $c "SELECT precio_unitario FROM productos_catalogo WHERE id_producto = $id" -Valor 2>$null
                 if (-not $p) { $p = "(sin respuesta)" }
                 $color = if ($p.Trim() -eq ([decimal]$precio).ToString("0.00", [Globalization.CultureInfo]::InvariantCulture)) { "Green" } else { "Yellow" }
                 Write-Host ("  {0,-18} Bs {1}" -f $k, $p.Trim()) -ForegroundColor $color
@@ -331,15 +452,16 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
                Q = "Traspaso 1 (SC -> BE, 10 u.) bloquea la fila del producto 30 durante 10 s. Mientras tanto, el traspaso 2 (SC -> CB, 10 u.) intenta sacar el mismo producto."
                C = ".\demo.ps1 traspaso SC BE 30 10 10   +   .\demo.ps1 traspaso SC CB 30 10  (al mismo tiempo)"
                R = {
+                   $ce = Get-EnvCoordinador
                    $j = Start-Job -ScriptBlock {
-                       param($dir, $path)
+                       param($dir, $path, $ce)
                        Set-Location $dir; $env:Path = $path; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-                       docker compose --progress quiet run --rm -T coordinador traspaso --origen SC --destino BE --producto 30 --cantidad 10 --pausa 10 2>&1
-                   } -ArgumentList $PSScriptRoot, $env:Path
+                       docker compose --progress quiet run --rm -T @ce coordinador traspaso --origen SC --destino BE --producto 30 --cantidad 10 --pausa 10 2>&1
+                   } -ArgumentList $PSScriptRoot, $env:Path, $ce
                    Write-Host ">>> Traspaso 1 (SC -> BE) iniciado: bloquea la fila del producto 30..." -ForegroundColor Yellow
                    Start-Sleep -Seconds 4
                    Write-Host ">>> Traspaso 2 (SC -> CB) del MISMO producto: tiene que ESPERAR" -ForegroundColor Yellow
-                   docker compose --progress quiet run --rm coordinador traspaso --origen SC --destino CB --producto 30 --cantidad 10
+                   docker compose --progress quiet run --rm @ce coordinador traspaso --origen SC --destino CB --producto 30 --cantidad 10
                    Write-Host "`n>>> Salida del traspaso 1:" -ForegroundColor Yellow
                    Receive-Job $j -Wait -AutoRemoveJob }
                V = "El traspaso 2 espera a que termine el 1 y luego continua. Los dos terminan en COMPLETADO. En el traspaso 2 el stock inicial de SC ya refleja el traspaso 1." },
@@ -375,6 +497,128 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
         Write-Host "`nFin de la presentacion. Para continuar desde un paso: .\demo.ps1 presentacion <numero>" -ForegroundColor Cyan
     }
 
+    "monitor" {
+        # Panel en vivo: cada 3 s se conecta a los 6 nodos (en paralelo) y muestra su estado
+        $prod = if ($Args2.Count -ge 1) { [int]$Args2[0] } else { 10 }
+        $objetivos = @()
+        foreach ($c in $NODOS.Values) {
+            $n = $NUM[$c]
+            if (Test-Local $c) { $objetivos += "$n,$c,5432" }
+            elseif ($RED.ContainsKey($n)) { $objetivos += "$n,$($RED[$n]),$(5430 + $n)" }
+        }
+        $sh = @"
+rm -f /tmp/monitor_*
+for t in $($objetivos -join ' '); do
+  ( IFS=, read n h p <<< "`$t"
+    s=`$(date +%s%3N)
+    r=`$(psql "host=`$h port=`$p dbname=bolivia user=postgres connect_timeout=2" -tA -F'|' -c "SELECT (SELECT count(*) FROM ventas), coalesce((SELECT precio_unitario::text FROM productos_catalogo WHERE id_producto=$prod),'-')" 2>/dev/null)
+    e=`$(date +%s%3N)
+    if [ -n "`$r" ]; then echo "N|`$n|OK|`$r|`$((e-s))"; else echo "N|`$n|CAIDO|-|-|`$((e-s))"; fi
+    if [ "`$n" = "1" ] && [ -n "`$r" ]; then
+      psql "host=`$h port=`$p dbname=bolivia user=postgres connect_timeout=2" -tA -F'|' -c "SELECT suscriptor, coalesce(bytes_pendientes,0) FROM estado_replicacion" 2>/dev/null | sed 's/^/R|/'
+    fi ) > /tmp/monitor_`${t%%,*} &
+done
+wait
+cat /tmp/monitor_*
+"@
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sh.Replace("`r`n", "`n")))
+        $modo = if ($RED.Count -gt 0) { "RED (varias computadoras)" } else { "UNA computadora" }
+        if ($RED.Count -gt 0) { Get-Cliente | Out-Null }   # en una PC sin nodos enciende el cliente
+        while ($true) {
+            $c0 = Get-Cliente -SinEncender
+            $filas = @()
+            if ($c0) { $filas = @(docker exec -e PGPASSWORD=$CLAVE_PG $c0 bash -c "echo $b64 | base64 -d | bash" 2>$null) }
+            $rep = @{}
+            foreach ($f in $filas) { if ($f -match '^R\|sub_catalogo_(\w+)\|(\d+)') { $rep[$Matches[1]] = [long]$Matches[2] } }
+            Clear-Host
+            Write-Host "=====================================================================================" -ForegroundColor DarkCyan
+            Write-Host (" MONITOR BoliviaDistribucion   Modo: {0,-26} {1}" -f $modo, (Get-Date -Format "HH:mm:ss")) -ForegroundColor Cyan
+            Write-Host "=====================================================================================" -ForegroundColor DarkCyan
+            Write-Host (" {0,-20} {1,-22} {2,-10} {3,8} {4,10} {5,8}  {6}" -f "NODO", "UBICACION", "ESTADO", "VENTAS", "PRECIO P$prod", "RESP.", "CATALOGO (replica)")
+            Write-Host (" " + ("-" * 92)) -ForegroundColor DarkGray
+            $enLinea = 0
+            foreach ($c in $NODOS.Values) {
+                $n = $NUM[$c]
+                $ubic = if (Test-Local $c) { "esta PC" } elseif ($RED.ContainsKey($n)) { "$($RED[$n]):$(5430 + $n)" } else { "(sin IP en red.env)" }
+                $f = $filas | Where-Object { $_ -like "N|$n|*" } | Select-Object -First 1
+                $p = if ($f) { $f -split '\|' } else { @("N", $n, "CAIDO", "-", "-", "-") }
+                $ok = $p[2] -eq "OK"
+                if ($ok) { $enLinea++ }
+                $ms = if ($p[5] -ne "-") { "$($p[5]) ms" } else { "-" }
+                $repl = if ($n -eq 1) { "maestro (publica)" } elseif (-not $ok) { "DESCONECTADA" } elseif ($rep.ContainsKey("${c}")) { if ($rep[$c] -eq 0) { "al dia" } else { "$($rep[$c]) bytes pendientes" } } else { "DESCONECTADA" }
+                Write-Host (" {0,-20} {1,-22} " -f $NOMBRE[$n], $ubic) -NoNewline
+                if ($ok) { Write-Host ("{0,-10}" -f "EN LINEA") -ForegroundColor Green -NoNewline }
+                else { Write-Host ("{0,-10}" -f "CAIDO") -ForegroundColor Red -NoNewline }
+                Write-Host (" {0,8} {1,10} {2,8}  " -f $p[3], $p[4], $ms) -NoNewline
+                $colorRep = if ($repl -in @("al dia", "maestro (publica)")) { "Green" } elseif ($repl -eq "DESCONECTADA") { "Red" } else { "Yellow" }
+                Write-Host $repl -ForegroundColor $colorRep
+            }
+            Write-Host (" " + ("-" * 92)) -ForegroundColor DarkGray
+            $color = if ($enLinea -eq 6) { "Green" } else { "Yellow" }
+            Write-Host (" Nodos en linea: {0}/6" -f $enLinea) -ForegroundColor $color
+            if (-not $c0) { Write-Host " No hay ningun nodo conectado en esta computadora para consultar a los demas." -ForegroundColor Red }
+            Write-Host " Se actualiza cada 3 segundos. Ctrl+C para salir." -ForegroundColor DarkGray
+            Start-Sleep -Seconds 3
+        }
+    }
+
+    "red-ip" {
+        Write-Titulo "Direcciones IP de esta computadora"
+        Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.InterfaceAlias -notmatch "vEthernet|Loopback" } |
+            ForEach-Object {
+                $tipo = if ($_.IPAddress -like "100.*") { "<- Tailscale: usa ESTA en red.env" }
+                        elseif ($_.IPAddress -like "26.*") { "<- Radmin VPN: usa ESTA en red.env" }
+                        elseif ($_.InterfaceAlias -match "Wi-?Fi") { "<- WiFi (solo si todos estan en la misma red)" } else { "" }
+                Write-Host ("  {0,-30} {1,-16} {2}" -f $_.InterfaceAlias, $_.IPAddress, $tipo)
+            }
+        Write-Host "`nComparte la IP con el grupo: va en red.env como NODOn_HOST de tus nodos." -ForegroundColor Yellow
+    }
+
+    "red-firewall" {
+        # Abre los puertos 5431-5436 en el firewall de Windows (requiere administrador)
+        $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        if (-not $admin) {
+            Write-Host "Abre PowerShell COMO ADMINISTRADOR, entra a la carpeta del proyecto y repite: .\demo.ps1 red-firewall" -ForegroundColor Yellow
+            exit 1
+        }
+        Remove-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -ErrorAction SilentlyContinue
+        New-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -Direction Inbound -Protocol TCP -LocalPort 5431-5436 -Action Allow | Out-Null
+        Write-Host "Firewall listo: las otras computadoras pueden conectarse a los puertos 5431-5436." -ForegroundColor Green
+    }
+
+    "red-nodo" {
+        if ($Args2.Count -lt 1) { Write-Host "Uso: .\demo.ps1 red-nodo <nodo> [nodo...]   (ej: .\demo.ps1 red-nodo beni)"; exit 1 }
+        $conts = @($Args2 | ForEach-Object { Get-Contenedor $_ })
+        Write-Titulo "Encendiendo en esta computadora: $($conts -join ', ')"
+        docker compose --progress quiet up -d @conts
+        Write-Host "Esperando a que esten listos..." -ForegroundColor DarkGray
+        foreach ($c in $conts) {
+            for ($i = 0; $i -lt 60; $i++) {
+                if ((docker inspect -f "{{.State.Health.Status}}" $c 2>$null) -eq "healthy") { break }
+                Start-Sleep -Seconds 2
+            }
+            Write-Host "  $c -> $(docker inspect -f '{{.State.Health.Status}}' $c)" -ForegroundColor Green
+        }
+        & $PSCommandPath red-ip
+        Write-Host "Cuando los 6 nodos esten encendidos, la PC de La Paz ejecuta: .\demo.ps1 red-configurar" -ForegroundColor Cyan
+    }
+
+    "red-configurar" {
+        if (-not (Test-Local "nodo1_lapaz")) { Write-Host "Ejecuta red-configurar en la computadora de LA PAZ." -ForegroundColor Red; exit 1 }
+        if (-not $RED.ContainsKey(1)) { Write-Host "Falta NODO1_HOST (la IP de esta PC) en red.env: los demas nodos la usan para recibir el catalogo." -ForegroundColor Red; exit 1 }
+        $envs = @()
+        foreach ($c in $NODOS.Values) {
+            $n = $NUM[$c]; $d = Get-Direccion $c
+            $envs += @("-e", "H$n=$($d[0])", "-e", "P$n=$($d[1])")
+            # Como llega cada nodo a La Paz (para su suscripcion al catalogo)
+            if (Test-Local $c) { $envs += @("-e", "SH$n=nodo1_lapaz", "-e", "SP$n=5432") }
+            else { $envs += @("-e", "SH$n=$($RED[1])", "-e", "SP$n=5431") }
+        }
+        Write-Titulo "Configurando el sistema distribuido en red (replicacion, datos, vistas)"
+        docker compose --progress quiet run --rm --no-deps @envs configurador
+    }
+
     "reiniciar" {
         Write-Host "Esto BORRA todos los datos y recrea el sistema. Continuar? (s/n)" -ForegroundColor Yellow
         if ((Read-Host) -ne "s") { exit 0 }
@@ -383,6 +627,6 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
     }
 
     default {
-        Get-Content $PSCommandPath -TotalCount 21 | Select-Object -Skip 1 | ForEach-Object { Write-Host $_ }
+        Get-Content $PSCommandPath -TotalCount 28 | Select-Object -Skip 1 | ForEach-Object { Write-Host $_ }
     }
 }

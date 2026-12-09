@@ -24,6 +24,7 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
 | [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | **Para la defensa.** Parte 1: cómo hicimos cada escenario y cómo funciona. Parte 2: preguntas del ingeniero con respuestas |
 | [docs/DEFENSA_POR_INTEGRANTE.md](docs/DEFENSA_POR_INTEGRANTE.md) | **Defensa por integrante:** el área, el aporte, la demostración y 9 preguntas de cada uno |
+| [docs/MODO_RED.md](docs/MODO_RED.md) | **Modo red:** cada nodo en la laptop de un integrante, conectadas por VPN, con monitor en vivo de nodos caídos |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
 **Inicio rápido** (si ya tienes Docker Desktop abierto):
@@ -177,7 +178,8 @@ docker compose run --rm coordinador traspaso --origen SC --destino BE --producto
 
 ```
 docker-compose.yml            6 nodos + configurador + coordinador 2PC
-demo.ps1                      comandos para la demostración
+demo.ps1                      comandos para la demostración (incluye monitor y modo red)
+red.env.ejemplo               plantilla con la IP de cada nodo para el modo red
 scripts/
   00_init_nodo.sh             arranque de cada nodo (lee NODO_ID, NODO_DEPTOS...)
   01_esquema_local.sql        DDL de cada nodo: fragmentos con CHECK, réplica del catálogo de solo lectura

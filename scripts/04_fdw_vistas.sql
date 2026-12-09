@@ -9,15 +9,15 @@ CREATE EXTENSION IF NOT EXISTS postgres_fdw;
 
 -- ---------- Servidores remotos ----------
 CREATE SERVER srv_nodo2 FOREIGN DATA WRAPPER postgres_fdw
-  OPTIONS (host 'nodo2_santacruz',  port '5432', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
+  OPTIONS (host :'h2', port :'p2', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
 CREATE SERVER srv_nodo3 FOREIGN DATA WRAPPER postgres_fdw
-  OPTIONS (host 'nodo3_cochabamba', port '5432', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
+  OPTIONS (host :'h3', port :'p3', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
 CREATE SERVER srv_nodo4 FOREIGN DATA WRAPPER postgres_fdw
-  OPTIONS (host 'nodo4_tarija',     port '5432', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
+  OPTIONS (host :'h4', port :'p4', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
 CREATE SERVER srv_nodo5 FOREIGN DATA WRAPPER postgres_fdw
-  OPTIONS (host 'nodo5_oruro',      port '5432', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
+  OPTIONS (host :'h5', port :'p5', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
 CREATE SERVER srv_nodo6 FOREIGN DATA WRAPPER postgres_fdw
-  OPTIONS (host 'nodo6_beni',       port '5432', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
+  OPTIONS (host :'h6', port :'p6', dbname 'bolivia', connect_timeout '3', fetch_size '10000');
 
 CREATE USER MAPPING FOR postgres SERVER srv_nodo2 OPTIONS (user 'postgres', password :'pg_password');
 CREATE USER MAPPING FOR postgres SERVER srv_nodo3 OPTIONS (user 'postgres', password :'pg_password');
