@@ -181,6 +181,39 @@ services:
     volumes:
       - ./coordinador:/app
 
+  # ---------- Panel web de monitoreo (http://localhost:8080) ----------
+  # Muestra el estado de los nodos, las conexiones, los trabajadores y permite
+  # simular caidas. Pide usuario y clave (tabla trabajadores de La Paz).
+  # Usa el socket de Docker para cortar/apagar los nodos de ESTA computadora.
+  panel:
+    build: ./coordinador
+    image: boliviadistribucion-coordinador
+    container_name: bolivia_panel
+    entrypoint: ["python", "-u", "/app/panel.py"]
+    restart: unless-stopped
+    networks: [bolivia_red]
+    ports:
+      - "8080:8080"
+    environment:
+      PGPASSWORD: bolivia123
+      PYTHONIOENCODING: utf-8
+      # En MODO RED demo.ps1 pasa la IP de los nodos que estan en otras computadoras
+      NODO1_HOST: ${NODO1_HOST:-nodo1_lapaz}
+      NODO1_PORT: ${NODO1_PORT:-5432}
+      NODO2_HOST: ${NODO2_HOST:-nodo2_santacruz}
+      NODO2_PORT: ${NODO2_PORT:-5432}
+      NODO3_HOST: ${NODO3_HOST:-nodo3_cochabamba}
+      NODO3_PORT: ${NODO3_PORT:-5432}
+      NODO4_HOST: ${NODO4_HOST:-nodo4_tarija}
+      NODO4_PORT: ${NODO4_PORT:-5432}
+      NODO5_HOST: ${NODO5_HOST:-nodo5_oruro}
+      NODO5_PORT: ${NODO5_PORT:-5432}
+      NODO6_HOST: ${NODO6_HOST:-nodo6_beni}
+      NODO6_PORT: ${NODO6_PORT:-5432}
+    volumes:
+      - ./coordinador:/app
+      - /var/run/docker.sock:/var/run/docker.sock
+
   # ---------- Cliente SQL (solo MODO RED) ----------
   # En una computadora que no tiene ningun nodo, demo.ps1 lo enciende para
   # poder consultar a los nodos de las otras computadoras (psql).

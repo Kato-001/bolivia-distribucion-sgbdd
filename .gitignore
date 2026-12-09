@@ -6,3 +6,6 @@ red.env
 
 # Cache de Python
 __pycache__/
+
+# Sesion del trabajador en esta computadora (demo.ps1 login)
+.sesion

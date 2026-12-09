@@ -27,6 +27,8 @@ psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 if [ "$ES_CENTRAL" = "true" ]; then
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
        -f /scripts/02_nodo_central.sql
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+       -f /scripts/07_seguridad.sql
 fi
 
 echo ">>> Nodo $NODO_ID listo."

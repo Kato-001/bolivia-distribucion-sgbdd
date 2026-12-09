@@ -72,20 +72,27 @@ Todos se conectan al **mismo router** o al **hotspot de un celular**, y usan la 
 
 Abre PowerShell **como administrador**, entra a la carpeta del proyecto y ejecuta:
 ```powershell
-# Permitir que las otras laptops se conecten a los puertos 5431-5436 (firewall de Windows)
+# Permitir que las otras laptops se conecten a los puertos 5431-5436 y al panel web 8080 (firewall de Windows)
 .\demo.ps1 red-firewall
 ```
 
 ## Paso 3 — Encender tu nodo y compartir tu IP
 
-En cada laptop que tiene nodo (PowerShell normal):
+`red-nodo` pide **usuario y clave** (ver [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md)): solo puede encender un nodo su **operador** o un **ADMIN**. Como el registro de trabajadores está en La Paz, **La Paz enciende primero**:
+
 ```powershell
-# Encender SOLO el nodo de esta laptop (ejemplo: Beni)
+# (1) Laptop de La Paz: encender La Paz (pide usuario y clave: angelica o sergio)
+.\demo.ps1 red-nodo lapaz
+```
+La Paz manda su IP al grupo. Cada uno de los demás crea `red.env` con **al menos** la línea `NODO1_HOST=<IP de La Paz>` (el archivo completo se arma en el paso 4) y luego:
+
+```powershell
+# (2) Cada laptop con nodo: encender SOLO su nodo (ejemplo: Beni; pide usuario y clave: roberto)
 .\demo.ps1 red-nodo beni
 # Ver la IP de esta laptop para pasarla al grupo
 .\demo.ps1 red-ip
 ```
-Manda tu IP al grupo de WhatsApp.
+Manda tu IP al grupo de WhatsApp. Si alguien que no es el operador de Beni intenta encenderlo, aparece `PERMISO DENEGADO` y queda registrado en La Paz.
 
 ## Paso 4 — Crear `red.env` (el mismo archivo en TODAS las laptops)
 
@@ -108,6 +115,8 @@ NODO6_HOST=100.101.1.6    # Beni y Pando
 Los puertos son fijos (La Paz 5431, Santa Cruz 5432 … Beni 5436): no hace falta escribirlos.
 
 ## Paso 5 — Comprobar la conexión
+
+> Para usar `monitor`, `sql`, `traspaso`, etc. cada laptop necesita una sesión abierta: `.\demo.ps1 login` (la abre `red-nodo` automáticamente).
 
 Desde cualquier laptop:
 ```powershell
@@ -175,6 +184,20 @@ El coordinador está en una laptop, Santa Cruz en otra y Beni en otra: es una tr
 Santa Cruz vota SÍ, Beni no responde, y el coordinador hace **ROLLBACK automático en Santa Cruz**.
 
 ---
+
+## Página web de monitoreo en modo red
+
+Cada laptop puede abrir el panel web con:
+```powershell
+# Encender el panel web de ESTA laptop (usa red.env para ver los nodos de las demas)
+.\demo.ps1 panel
+```
+- Todos ven los **6 nodos** (los de otras laptops aparecen con ubicación *otra computadora* y su IP).
+- Los botones **Cortar red / Apagar** solo funcionan con los nodos de **esa** laptop: el compañero de Beni simula la caída desde **su** panel, y todos los demás paneles lo ven caer.
+- Si un compañero desconecta su VPN, su nodo aparece **CAIDO** en todos los paneles.
+- Desde otra laptop se puede ver un panel ajeno en `http://<IP-de-esa-laptop>:8080`.
+
+Detalles en [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
 
 ## Cómo funciona por dentro
 

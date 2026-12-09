@@ -9,7 +9,7 @@ Este documento sigue ese orden. Quién expone cada escenario está en [DEFENSA_P
 
 > **Consejo:** no memorices palabra por palabra. Entiende la idea y explícala con tus palabras. **Mostrar convence más que explicar:** cada escenario tiene su comando.
 
-**Antes de empezar:** Docker Desktop abierto, `.\demo.ps1 reiniciar` (si hay datos de prácticas) y `.\demo.ps1 estado` para comprobar que los 6 nodos están en línea.
+**Antes de empezar:** Docker Desktop abierto, `.\demo.ps1 reiniciar` (si hay datos de prácticas; pide un usuario ADMIN), `.\demo.ps1 login sergio` y `.\demo.ps1 estado` para comprobar que los 6 nodos están en línea. Opcional: `.\demo.ps1 panel` para tener la página web de monitoreo abierta en una pantalla.
 
 ---
 
@@ -699,6 +699,36 @@ Reconocer las limitaciones y saber cómo se resolverían **suma puntos**: demues
 
 ---
 
+## 11. Control de acceso y página web de monitoreo
+
+Detalle completo en [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
+
+### ¿Cualquiera puede usar el sistema?
+> No. Solo los trabajadores registrados en la tabla `trabajadores` del nodo central (La Paz). `.\demo.ps1 iniciar` enciende primero solo La Paz, pide usuario y clave y llama a `verificar_acceso()`. Si la persona no está registrada, está dada de baja, se equivoca de clave o entra desde una computadora no autorizada, el sistema **no se inicia** y el intento queda en la tabla `accesos`.
+
+### ¿Cómo guardan las claves?
+> Cifradas con bcrypt: `crypt(clave, gen_salt('bf'))` de la extensión `pgcrypto`. Para validar se compara `crypt(clave_escrita, clave_hash) = clave_hash`; la clave original nunca se guarda.
+
+### ¿Qué roles hay?
+> ADMIN (todo), OPERADOR (opera **su** nodo: ventas, cortar/reconectar; en los demás solo lectura), COORDINADOR (traspasos 2PC y recuperación) y ANALISTA (solo lectura y auditoría). Un `CHECK` obliga a que todo OPERADOR tenga un nodo asignado.
+
+### ¿Cómo identifican la computadora de cada trabajador?
+> Cada trabajador puede tener una `ip_permitida` (la de su laptop en la VPN). Al entrar, `demo.ps1` envía las IPs de la PC y la función las compara. Además cada conexión lleva `application_name = usuario@ip`, que se ve en `pg_stat_activity` y en la página web.
+
+### ¿Cómo funciona la página web?
+> Es un servidor HTTP en Python (contenedor `bolivia_panel`). Cada 2 segundos se conecta a los 6 nodos en paralelo con un tiempo máximo de 2 s; lee ventas, clientes, catálogo, transacciones preparadas (`pg_prepared_xacts`) y conexiones (`pg_stat_activity`). Para el login usa la misma función `verificar_acceso()` de La Paz.
+
+### ¿La caída que simula la página es real?
+> Sí. Usa la API de Docker: desconecta el contenedor de la red `bolivia_red` (cortar cable) o lo detiene (apagar servidor). El nodo deja de responder de verdad: la replicación queda pendiente, las consultas FDW fallan y un traspaso 2PC hacia ese nodo hace ROLLBACK.
+
+### ¿Si se cae La Paz, se puede entrar?
+> Quien ya tiene sesión sigue trabajando en su nodo (autonomía local), pero nadie nuevo puede iniciar sesión, porque el registro está en el nodo central. Es el mismo punto débil de La Paz que ya mencionamos; la mejora sería una réplica en espera de La Paz.
+
+### 🔥 ¿Ese control de acceso se puede saltar?
+> Sí, y lo reconocemos: es una capa de **aplicación** (`demo.ps1` y la página). Alguien con Docker en la misma PC puede usar `docker exec` directo. En producción la protección se pone en el motor: un rol de PostgreSQL por trabajador con `GRANT` mínimos, `pg_hba.conf` que solo acepte las IPs de la VPN, y SSL. Lo que sí demostramos es la **autenticación centralizada y la auditoría** en un sistema distribuido.
+
+---
+
 ## Chuleta rápida (para repasar 5 minutos antes)
 
 | Concepto | Nuestro proyecto en una frase |
@@ -719,3 +749,5 @@ Reconocer las limitaciones y saber cómo se resolverían **suma puntos**: demues
 | Matriz CRUD | Catálogo: CRUD solo LP · Datos locales: CRUD en su nodo · Financiero y bitácora: solo LP |
 | Concurrencia | `SELECT ... FOR UPDATE` + `lock_timeout` |
 | Escalabilidad | `mas-ventas`: +100.000 ventas en ~11 s |
+| Control de acceso | Registro `trabajadores` en La Paz + `verificar_acceso()` (bcrypt, IP, rol) + bitácora `accesos` |
+| Página web | `localhost:8080`: estado de los 6 nodos cada 2 s, conexiones, y caídas reales con la API de Docker |

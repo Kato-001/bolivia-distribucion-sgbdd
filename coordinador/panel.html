@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de nodos - BoliviaDistribucion</title>
+<style>
+  :root{--fondo:#0f172a;--panel:#1e293b;--borde:#334155;--texto:#e2e8f0;--suave:#94a3b8;
+        --ok:#22c55e;--mal:#ef4444;--aviso:#f59e0b;--azul:#38bdf8;--gris:#64748b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:var(--texto);font-size:14px}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;background:#020617;border-bottom:1px solid var(--borde);position:sticky;top:0;z-index:5}
+  header h1{font-size:18px;margin:0}
+  header .resumen{font-weight:600;padding:4px 10px;border-radius:6px;background:var(--panel)}
+  header .usuario{margin-left:auto;color:var(--suave)}
+  main{display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px 20px}
+  @media(max-width:1100px){main{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid var(--borde);border-radius:10px;padding:14px}
+  section h2{font-size:15px;margin:0 0 10px;color:var(--azul)}
+  .ancho{grid-column:1/-1}
+  .nodos{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+  .nodo{border:1px solid var(--borde);border-left:6px solid var(--gris);border-radius:8px;padding:10px;background:#0b1220}
+  .nodo.EN_LINEA{border-left-color:var(--ok)} .nodo.CAIDO,.nodo.RED_CORTADA{border-left-color:var(--mal)}
+  .nodo.APAGADO{border-left-color:var(--gris)}
+  .nodo h3{margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+  .chip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+  .chip.EN_LINEA{background:#14532d;color:#86efac}.chip.CAIDO,.chip.RED_CORTADA{background:#7f1d1d;color:#fecaca}
+  .chip.APAGADO{background:#334155;color:#cbd5e1}
+  .nodo .rol{color:var(--suave);font-size:12px;margin:4px 0 8px}
+  .datos{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:12px}
+  .datos b{color:#fff}
+  .err{color:#fca5a5;font-size:12px;margin-top:6px;word-break:break-word}
+  .botones{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  button{background:#334155;color:var(--texto);border:1px solid #475569;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
+  button:hover:not(:disabled){background:#475569}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button.peligro{background:#7f1d1d;border-color:#b91c1c} button.bien{background:#14532d;border-color:#15803d}
+  button.primario{background:#0369a1;border-color:#0284c7}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--borde);vertical-align:top}
+  th{color:var(--suave);font-weight:600}
+  .PERMITIDO{color:#86efac}.DENEGADO{color:#fca5a5}.INFO{color:var(--suave)}
+  .eventos{max-height:260px;overflow:auto;font-size:12px}
+  .eventos div{padding:3px 0;border-bottom:1px dashed var(--borde)}
+  .eventos .error{color:#fca5a5}.eventos .ok{color:#86efac}
+  .consola{background:#000;color:#d1fae5;font-family:Consolas,monospace;font-size:12px;padding:10px;border-radius:6px;height:300px;overflow:auto;white-space:pre-wrap}
+  form.linea{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}
+  label{display:flex;flex-direction:column;font-size:11px;color:var(--suave);gap:3px}
+  input,select{background:#0b1220;color:var(--texto);border:1px solid #475569;border-radius:6px;padding:6px 8px;font-size:13px}
+  #login{position:fixed;inset:0;background:rgba(2,6,23,.96);display:flex;align-items:center;justify-content:center;z-index:10}
+  #login form{background:var(--panel);border:1px solid var(--borde);border-radius:12px;padding:28px;width:340px;display:flex;flex-direction:column;gap:12px}
+  #login h2{margin:0;color:var(--azul)} #login p{margin:0;color:var(--suave);font-size:12px}
+  #loginError{color:#fca5a5;min-height:18px;font-size:13px}
+  svg text{fill:var(--texto);font-size:12px;font-family:Segoe UI,Arial}
+  .oculto{display:none!important}
+  .nota{color:var(--suave);font-size:12px}
+  #aviso{position:fixed;bottom:16px;right:16px;background:#7f1d1d;color:#fff;padding:10px 14px;border-radius:8px;display:none;z-index:20;max-width:420px}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <form onsubmit="entrar(event)">
+    <h2>BoliviaDistribucion</h2>
+    <p>Panel de monitoreo de nodos. Solo trabajadores registrados en el nodo central (La Paz).</p>
+    <label>Usuario<input id="lu" autocomplete="username" required></label>
+    <label>Clave<input id="lc" type="password" autocomplete="current-password" required></label>
+    <div id="loginError"></div>
+    <button class="primario" type="submit">Entrar</button>
+  </form>
+</div>
+
+<header>
+  <h1>Sistema Logistico Nacional - Panel de nodos</h1>
+  <span class="resumen" id="resumen">-</span>
+  <span class="nota" id="actualizado"></span>
+  <span class="usuario" id="usuario"></span>
+  <button onclick="salir()">Salir</button>
+</header>
+
+<main>
+  <section>
+    <h2>Topologia de la red distribuida</h2>
+    <svg id="mapa" viewBox="0 0 400 330" width="100%"></svg>
+    <p class="nota">Linea verde: enlace activo con el nodo central (replicacion del catalogo y FDW).
+       Linea roja punteada: el nodo no responde.</p>
+  </section>
+
+  <section>
+    <h2>Eventos en vivo</h2>
+    <div class="eventos" id="eventos"></div>
+  </section>
+
+  <section class="ancho">
+    <h2>Nodos</h2>
+    <div class="nodos" id="nodos"></div>
+    <p class="nota">Cortar red = se desconecta el contenedor de la red (como desenchufar el cable).
+       Apagar = se detiene el servidor PostgreSQL. Solo se pueden simular caidas de los nodos que corren en esta computadora.</p>
+  </section>
+
+  <section class="ancho">
+    <h2>Conexiones activas por nodo</h2>
+    <table><thead><tr><th>Nodo</th><th>Tipo</th><th>Detalle</th><th>IP de origen</th><th>Estado</th><th>Cant.</th></tr></thead>
+    <tbody id="conexiones"></tbody></table>
+  </section>
+
+  <section class="ancho" id="secTraspaso">
+    <h2>Transaccion distribuida 2PC (traspaso de inventario)</h2>
+    <form class="linea" onsubmit="traspasar(event)">
+      <label>Origen<select id="to"></select></label>
+      <label>Destino<select id="td"></select></label>
+      <label>Producto<input id="tp" type="number" value="10" min="1" style="width:90px"></label>
+      <label>Cantidad<input id="tc" type="number" value="5" min="1" style="width:90px"></label>
+      <label>Modo<select id="tm">
+        <option value="normal">Normal</option>
+        <option value="caida">Simular caida del destino</option>
+      </select></label>
+      <button class="primario" id="btnTraspaso" type="submit">Ejecutar traspaso</button>
+      <button type="button" id="btnRecuperar" onclick="recuperar()">Recuperar 2PC pendientes</button>
+    </form>
+    <div class="nota" id="tTitulo"></div>
+    <div class="consola" id="consola">Aqui aparecera la salida del coordinador 2PC.</div>
+  </section>
+
+  <section class="ancho oculto" id="secTrabajadores">
+    <h2>Registro de trabajadores (solo ADMIN)</h2>
+    <form class="linea" onsubmit="guardarTrabajador(event)">
+      <label>Usuario<input id="wu" required style="width:110px"></label>
+      <label>Nombre completo<input id="wn" style="width:220px"></label>
+      <label>Rol<select id="wr"><option>OPERADOR</option><option>COORDINADOR</option><option>ANALISTA</option><option>ADMIN</option></select></label>
+      <label>Nodo<select id="wnodo"><option value="">-</option></select></label>
+      <label>IP permitida (opcional)<input id="wip" placeholder="ej. 100.64.0.5" style="width:140px"></label>
+      <label>Clave (nueva)<input id="wc" type="password" style="width:120px"></label>
+      <button class="primario" type="submit">Guardar</button>
+    </form>
+    <table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Nodo</th><th>IP permitida</th><th>Ultimo acceso</th><th>Estado</th><th></th></tr></thead>
+    <tbody id="trabajadores"></tbody></table>
+  </section>
+
+  <section class="ancho oculto" id="secAccesos">
+    <h2>Bitacora de accesos (auditoria, tabla accesos en La Paz)</h2>
+    <table><thead><tr><th>Fecha</th><th>Usuario</th><th>Equipo / IP</th><th>Accion</th><th>Resultado</th><th>Motivo</th></tr></thead>
+    <tbody id="accesos"></tbody></table>
+  </section>
+</main>
+<div id="aviso"></div>
+
+<script>
+const DEPTOS = {1:"LP",2:"SC",3:"CB",4:"TJ",5:"OR",6:"BE"};
+const POS = {1:[200,160],2:[330,250],3:[200,290],4:[70,250],5:[70,70],6:[330,70]};
+let datos = null, consolaLineas = -1;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clase = e => e.replace(" ", "_");
+
+function aviso(t){ const a=document.getElementById("aviso"); a.textContent=t; a.style.display="block";
+  clearTimeout(aviso.t); aviso.t=setTimeout(()=>a.style.display="none",5000); }
+
+async function api(ruta, cuerpo){
+  const r = await fetch(ruta, cuerpo===undefined ? {} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cuerpo)});
+  let j = {}; try { j = await r.json(); } catch(e){}
+  if (r.status === 401){ document.getElementById("login").classList.remove("oculto"); throw new Error(j.error||"sesion"); }
+  if (!r.ok) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
+
+async function entrar(ev){
+  ev.preventDefault();
+  const e = document.getElementById("loginError"); e.textContent = "Verificando en La Paz...";
+  try {
+    await api("/api/login", {usuario: lu.value, clave: lc.value});
+    lc.value = ""; e.textContent = "";
+    document.getElementById("login").classList.add("oculto");
+    refrescar();
+  } catch(err){ e.textContent = err.message; }
+}
+async function salir(){ try { await api("/api/logout", {}); } catch(e){} location.reload(); }
+
+async function accion(cont, acc){
+  try { await api(`/api/nodo/${cont}/${acc}`, {}); refrescar(); } catch(e){ aviso(e.message); }
+}
+
+async function traspasar(ev){
+  ev.preventDefault();
+  try { consolaLineas=-1; await api("/api/traspaso", {origen:to.value, destino:td.value, producto:tp.value, cantidad:tc.value, modo:tm.value}); refrescar(); }
+  catch(e){ aviso(e.message); }
+}
+async function recuperar(){ try { consolaLineas=-1; await api("/api/recuperar", {}); refrescar(); } catch(e){ aviso(e.message); } }
+
+async function guardarTrabajador(ev){
+  ev.preventDefault();
+  try {
+    await api("/api/trabajadores", {usuario:wu.value, nombre:wn.value, rol:wr.value, nodo:wnodo.value, ip:wip.value, clave:wc.value});
+    wc.value=""; aviso("Trabajador guardado"); refrescar();
+  } catch(e){ aviso(e.message); }
+}
+async function altaBaja(u){ try { await api("/api/trabajadores", {usuario:u, solo_estado:true}); refrescar(); } catch(e){ aviso(e.message); } }
+function editar(u){
+  const t = datos.trabajadores.find(x=>x.usuario===u); if(!t) return;
+  wu.value=t.usuario; wn.value=t.nombre; wr.value=t.rol; wnodo.value=t.nodo??""; wip.value=t.ip??""; wc.value="";
+  wu.scrollIntoView({behavior:"smooth", block:"center"});
+}
+
+function dibujarMapa(nodos){
+  const porId = Object.fromEntries(nodos.map(n=>[n.id,n]));
+  let s = "";
+  for (let i=2;i<=6;i++){
+    const [x1,y1]=POS[1],[x2,y2]=POS[i];
+    const bien = porId[1]?.estado==="EN LINEA" && porId[i]?.estado==="EN LINEA";
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${bien?"#22c55e":"#ef4444"}" stroke-width="3" ${bien?"":'stroke-dasharray="6 6"'}/>`;
+  }
+  for (const n of nodos){
+    const [x,y]=POS[n.id];
+    const color = n.estado==="EN LINEA" ? "#22c55e" : (n.estado==="APAGADO" ? "#64748b" : "#ef4444");
+    s += `<circle cx="${x}" cy="${y}" r="${n.id===1?34:28}" fill="#0b1220" stroke="${color}" stroke-width="4"/>`;
+    s += `<text x="${x}" y="${y-2}" text-anchor="middle" font-weight="700">${esc(n.depto)}</text>`;
+    s += `<text x="${x}" y="${y+14}" text-anchor="middle" style="fill:${color};font-size:10px">${esc(n.estado)}</text>`;
+  }
+  document.getElementById("mapa").innerHTML = s;
+}
+
+function pintar(d){
+  datos = d;
+  const u = d.usuario;
+  document.getElementById("usuario").textContent = `${u.nombre} - ${u.rol}${u.nodo?" (nodo "+u.nodo+")":""}`;
+  const enLinea = d.nodos.filter(n=>n.estado==="EN LINEA").length;
+  const r = document.getElementById("resumen");
+  r.textContent = `${enLinea}/6 nodos en linea`; r.style.color = enLinea===6 ? "#86efac" : "#fca5a5";
+  document.getElementById("actualizado").textContent = d.actualizado ? "actualizado " + d.actualizado : "";
+  dibujarMapa(d.nodos);
+
+  document.getElementById("nodos").innerHTML = d.nodos.map(n => {
+    const loc = n.local, dis = !(n.puede && loc);
+    const titulo = !n.puede ? "Su rol no puede controlar este nodo" : (!loc ? "Este nodo corre en otra computadora" : "");
+    return `<div class="nodo ${clase(n.estado)}">
+      <h3>Nodo ${n.id} - ${esc(n.depto)} <span class="chip ${clase(n.estado)}">${esc(n.estado)}</span></h3>
+      <div class="rol">${esc(n.rol)}</div>
+      <div class="datos">
+        <span>Direccion</span><b>${esc(n.direccion)}</b>
+        <span>Ubicacion</span><b>${esc(n.ubicacion)}</b>
+        ${n.ok ? `<span>Ventas</span><b>${n.ventas.toLocaleString("es-BO")}</b>
+        <span>Clientes</span><b>${n.clientes.toLocaleString("es-BO")}</b>
+        <span>Productos (catalogo)</span><b>${n.productos}</b>
+        <span>2PC preparadas</span><b style="color:${n.preparadas?"#fbbf24":"#fff"}">${n.preparadas}</b>
+        <span>Latencia</span><b>${n.ms} ms</b>` : ""}
+      </div>
+      ${n.ok ? "" : `<div class="err">${esc(n.error||"")}</div>`}
+      <div class="botones" title="${titulo}">
+        <button class="peligro" ${dis||n.estado!=="EN LINEA"?"disabled":""} onclick="accion('${n.contenedor}','cortar')">Cortar red</button>
+        <button class="bien" ${dis||n.estado!=="RED CORTADA"?"disabled":""} onclick="accion('${n.contenedor}','reconectar')">Reconectar</button>
+        <button class="peligro" ${dis||n.estado==="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','apagar')">Apagar</button>
+        <button class="bien" ${dis||n.estado!=="APAGADO"?"disabled":""} onclick="accion('${n.contenedor}','encender')">Encender</button>
+      </div></div>`;
+  }).join("");
+
+  document.getElementById("eventos").innerHTML = d.eventos.map(e=>`<div class="${e.tipo}">[${e.hora}] ${esc(e.texto)}</div>`).join("");
+
+  const filas = [];
+  for (const n of d.nodos){
+    if (!n.ok){ filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td colspan="5" class="DENEGADO">Sin conexion: ${esc(n.estado)}</td></tr>`); continue; }
+    if (!n.conexiones.length) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td colspan="5" class="INFO">sin conexiones externas</td></tr>`);
+    for (const c of n.conexiones) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td>${esc(c.tipo)}</td><td>${esc(c.detalle)}</td><td>${esc(c.ip)}</td><td>${esc(c.estado)}</td><td>${c.cantidad}</td></tr>`);
+    const lp = n.replicacion || [];
+    for (const rr of lp) filas.push(`<tr><td>${n.id} - ${esc(n.depto)}</td><td>Suscripcion</td><td>${esc(rr.suscriptor)}</td><td>-</td><td>${esc(rr.estado||"DESCONECTADA")}</td><td>${rr.pendiente} bytes pend.</td></tr>`);
+  }
+  document.getElementById("conexiones").innerHTML = filas.join("");
+
+  const sec = document.getElementById("secTraspaso");
+  btnTraspaso.disabled = !d.puede_traspasar || d.traspaso.activo;
+  btnRecuperar.disabled = !d.puede_traspasar || d.traspaso.activo;
+  document.getElementById("tTitulo").textContent = d.traspaso.titulo ? `${d.traspaso.activo?"EN CURSO":"Ultimo"}: ${d.traspaso.titulo} (inicio ${d.traspaso.inicio})` : (d.puede_traspasar?"":"Su rol no puede ejecutar traspasos (solo ADMIN o COORDINADOR).");
+  if (d.traspaso.lineas.length && d.traspaso.lineas.length !== consolaLineas){
+    const c = document.getElementById("consola"); c.textContent = d.traspaso.lineas.join("\n"); c.scrollTop = c.scrollHeight;
+    consolaLineas = d.traspaso.lineas.length;
+  }
+
+  const adm = u.rol === "ADMIN";
+  document.getElementById("secTrabajadores").classList.toggle("oculto", !adm);
+  document.getElementById("secAccesos").classList.toggle("oculto", !(adm || u.rol==="ANALISTA"));
+  document.getElementById("trabajadores").innerHTML = d.trabajadores.map(t=>`<tr>
+    <td>${esc(t.usuario)}</td><td>${esc(t.nombre)}</td><td>${esc(t.rol)}</td><td>${t.nodo?t.nodo+" - "+DEPTOS[t.nodo]:"-"}</td>
+    <td>${esc(t.ip||"cualquiera")}</td><td>${esc(t.ultimo)}</td>
+    <td class="${t.activo?"PERMITIDO":"DENEGADO"}">${t.activo?"ACTIVO":"DE BAJA"}</td>
+    <td><button onclick="editar('${esc(t.usuario)}')">Editar</button> <button onclick="altaBaja('${esc(t.usuario)}')">${t.activo?"Dar de baja":"Reactivar"}</button></td></tr>`).join("");
+  document.getElementById("accesos").innerHTML = d.accesos.map(a=>`<tr><td>${esc(a.hora)}</td><td>${esc(a.usuario)}</td>
+    <td>${esc(a.equipo)}${a.ip?" / "+esc(a.ip):""}</td><td>${esc(a.accion)}</td><td class="${a.resultado}">${a.resultado}</td><td>${esc(a.motivo)}</td></tr>`).join("");
+}
+
+async function refrescar(){
+  try { const d = await api("/api/estado"); document.getElementById("login").classList.add("oculto"); pintar(d); } catch(e){}
+}
+
+for (const [n,d] of Object.entries(DEPTOS)){
+  to.add(new Option(d+" (nodo "+n+")", d)); td.add(new Option(d+" (nodo "+n+")", d)); wnodo.add(new Option(n+" - "+d, n));
+}
+to.value="SC"; td.value="BE";
+refrescar(); setInterval(refrescar, 2000);
+</script>
+</body>
+</html>

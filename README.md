@@ -24,6 +24,7 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 | [docs/GUIA_PRUEBAS.md](docs/GUIA_PRUEBAS.md) | Guía detallada: desglose de cada comando, cómo leer resultados y qué decir |
 | [docs/PREGUNTAS_DEFENSA.md](docs/PREGUNTAS_DEFENSA.md) | **Para la defensa.** Parte 1: cómo hicimos cada escenario y cómo funciona. Parte 2: preguntas del ingeniero con respuestas |
 | [docs/DEFENSA_POR_INTEGRANTE.md](docs/DEFENSA_POR_INTEGRANTE.md) | **Defensa por integrante:** el área, el aporte, la demostración y 9 preguntas de cada uno |
+| [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md) | **Página web de monitoreo y control de acceso:** registro de trabajadores, roles, auditoría y simulación de caídas desde el navegador |
 | [docs/MODO_RED.md](docs/MODO_RED.md) | **Modo red:** cada nodo en la laptop de un integrante, conectadas por VPN, con monitor en vivo de nodos caídos |
 | [docs/arquitectura.md](docs/arquitectura.md) | Diseño: fragmentación, replicación, 2PC, matriz CRUD, justificación y fundamento teórico |
 
@@ -33,8 +34,10 @@ Usuario: `postgres` · Contraseña: `bolivia123` · Base de datos: `bolivia`
 git clone https://github.com/Kato-001/bolivia-distribucion-sgbdd.git
 # Entrar a la carpeta del proyecto
 cd bolivia-distribucion-sgbdd
-# Encender los 6 nodos y configurar todo (la primera vez carga los 50.000 datos)
+# Pide usuario y clave (admin / admin123) y enciende los 6 nodos (la primera vez carga los 50.000 datos)
 .\demo.ps1 iniciar
+# Abrir la pagina web de monitoreo de nodos (http://localhost:8080)
+.\demo.ps1 panel
 ```
 
 ---
@@ -58,7 +61,7 @@ Abre PowerShell **en la carpeta del proyecto** y ejecuta:
 .\demo.ps1 iniciar
 ```
 
-Este comando:
+Este comando primero enciende solo La Paz y pide **usuario y clave**: si la persona no está registrada como trabajador, el sistema **no se inicia** (ver [docs/PANEL_Y_ACCESO.md](docs/PANEL_Y_ACCESO.md)). Luego:
 1. Descarga PostgreSQL 16 (solo la primera vez) y crea los 6 contenedores.
 2. Crea en cada nodo su esquema local, con los fragmentos restringidos por `CHECK`.
 3. Suscribe los nodos 2 a 6 al catálogo publicado por La Paz (replicación lógica).
@@ -187,9 +190,12 @@ scripts/
   03_datos_prueba.sql         carga de datos de prueba (DML)
   04_fdw_vistas.sql           solo La Paz: postgres_fdw, vistas distribuidas, consultas tolerantes a fallos
   05_clientes_financiero.sql  solo La Paz: fragmento vertical FC2
+  06_mas_ventas.sql           carga adicional de ventas (escalabilidad)
+  07_seguridad.sql            solo La Paz: registro de trabajadores, roles y bitácora de accesos
   configurar.sh               orquesta la configuración inicial
 coordinador/
   coordinador_2pc.py          coordinador del Compromiso en Dos Fases (Python + psycopg)
+  panel.py / panel.html       página web de monitoreo (http://localhost:8080) con login y simulación de caídas
   Dockerfile
 docs/arquitectura.md          documento de arquitectura (Fase 1)
 ```
@@ -202,4 +208,7 @@ docs/arquitectura.md          documento de arquitectura (Fase 1)
 | `.\demo.ps1` no se puede cargar | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | Puerto 5432 ocupado | Tienes PostgreSQL instalado en Windows: cambia `"5432:5432"` por `"5442:5432"` en `docker-compose.yml` |
 | Algo quedó mal | `.\demo.ps1 reiniciar` |
+| `No hay una sesion abierta` | `.\demo.ps1 login` (usuario y clave de trabajador) |
+| `PERMISO DENEGADO` | Tu rol no permite ese comando: entra con un ADMIN (`.\demo.ps1 login sergio`) |
+| La página `localhost:8080` no abre | `.\demo.ps1 panel` (enciende el contenedor `bolivia_panel`) |
 | Ver qué pasó al configurar | `docker logs configurador` |

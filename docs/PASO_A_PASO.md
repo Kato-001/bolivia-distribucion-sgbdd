@@ -78,21 +78,29 @@ Además, el comando `sql` muestra en gris la consulta que ejecuta, por ejemplo:
 # BORRAR todos los datos y crear el sistema de nuevo desde cero (pide confirmar con s)
 .\demo.ps1 reiniciar
 ```
-**Qué hace:** borra todos los datos y vuelve a crear los 6 nodos desde cero, con exactamente 50.000 ventas. Pregunta `Continuar? (s/n)`: escribe `s`.
+**Qué hace:** borra todos los datos y vuelve a crear los 6 nodos desde cero, con exactamente 50.000 ventas. Primero pide **usuario y clave de un ADMIN** (`sergio` / `bolivia2026` o `admin` / `admin123`) y luego `Continuar? (s/n)`: escribe `s`.
 **Debe aparecer:** al final, `SISTEMA DISTRIBUIDO LISTO.` (tarda unos 3 minutos).
 
 ---
 
 ## EL DÍA DE LA PRESENTACIÓN
 
-### Paso 1 — Encender los nodos
+### Paso 1 — Encender los nodos (con usuario y clave)
 Abre **Docker Desktop** y espera a que diga *Engine running*. Luego:
 ```powershell
-# Encender los 6 nodos (los datos se conservan)
-docker compose start
+# Pide usuario y clave; si el trabajador esta registrado, enciende los 6 nodos (los datos se conservan)
+.\demo.ps1 iniciar
 ```
-**Qué hace:** enciende los 6 servidores de base de datos (uno por región), que estaban apagados.
-**Debe aparecer:** `Started` en cada nodo.
+**Qué hace:** primero enciende solo La Paz, donde está el registro de trabajadores, y pide **usuario y clave**. Si el trabajador no está registrado, **no entra** y La Paz se vuelve a apagar. Si está registrado, enciende los 6 servidores.
+**Debe aparecer:** `ACCESO PERMITIDO. Bienvenido(a), Estaca Paco Sergio (rol ADMIN)` y al final `SISTEMA DISTRIBUIDO LISTO.`
+**Usuario para presentar:** `sergio` (clave `bolivia2026`) o `admin` (clave `admin123`). La presentación guiada requiere rol ADMIN.
+
+### Paso 1b — Abrir la página web de monitoreo (opcional, recomendado)
+```powershell
+# Abrir el panel web: estado de los nodos, conexiones, trabajadores y simulacion de caidas
+.\demo.ps1 panel
+```
+**Qué hace:** abre `http://localhost:8080` en el navegador. Se entra con el mismo usuario y clave. Déjalo abierto en una pantalla: cuando cortes un nodo, se pondrá en rojo solo. Ver [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
 
 ---
 

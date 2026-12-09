@@ -17,7 +17,9 @@ Guion paso a paso para demostrar **en vivo** que el sistema cumple cada punto de
 # BORRAR todos los datos y crear el sistema de nuevo desde cero (pide confirmar con s)
 .\demo.ps1 reiniciar
 ```
-Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.000 ventas** y el stock original. Cuando pregunte `Continuar? (s/n)`, escribe `s`. Tarda unos 3 minutos.
+Borra todo y recrea el sistema desde cero, así empiezas con exactamente **50.000 ventas** y el stock original. Primero pide **usuario y clave de un ADMIN** (`sergio` / `bolivia2026` o `admin` / `admin123`); cuando pregunte `Continuar? (s/n)`, escribe `s`. Tarda unos 3 minutos.
+
+> **Acceso:** todos los comandos de esta guía exigen una sesión abierta (`.\demo.ps1 login`). Para hacer TODAS las pruebas usa un usuario **ADMIN**; con otros roles algunos comandos responden `PERMISO DENEGADO` (es lo esperado, ver [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md)).
 
 ### El día de la presentación
 1. Abre **Docker Desktop** y espera a que diga **Engine running** (abajo a la izquierda).

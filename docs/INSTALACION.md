@@ -65,6 +65,8 @@ Con **Docker Desktop abierto** y dentro de la carpeta del proyecto:
 .\demo.ps1 iniciar
 ```
 
+Primero pide **usuario y clave**: solo entran los trabajadores registrados en La Paz. Usuarios iniciales: `admin` / `admin123` y cada integrante con su nombre en minúsculas (`sergio`, `angelica`, `ana`, `daniel`, `annett`, `brayan`, `roberto`, `luis`, `carlos`) con la clave `bolivia2026`. Ver [PANEL_Y_ACCESO.md](PANEL_Y_ACCESO.md).
+
 La primera vez descarga PostgreSQL y carga los datos, lo que toma unos 2 o 3 minutos. Al final debe aparecer:
 
 ```

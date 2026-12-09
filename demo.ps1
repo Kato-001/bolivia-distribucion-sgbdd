@@ -2,8 +2,14 @@
   BoliviaDistribucion S.A. - Herramienta de demostracion del SGBDD
   Uso:  .\demo.ps1 <comando> [argumentos]
 
-  .\demo.ps1 iniciar                      Enciende los 6 nodos y configura todo
-  .\demo.ps1 estado                       Contenedores + ventas por nodo (desde La Paz)
+  ACCESO (solo trabajadores registrados en La Paz, ver docs/PANEL_Y_ACCESO.md):
+  .\demo.ps1 iniciar [usuario] [clave]    Pide usuario y clave; si esta registrado enciende los 6 nodos
+  .\demo.ps1 login [usuario] [clave]      Inicia sesion (dura 8 horas)
+  .\demo.ps1 logout                       Cierra la sesion
+  .\demo.ps1 quien                        Muestra quien tiene la sesion abierta y su rol
+  .\demo.ps1 panel                        Abre la PAGINA WEB de monitoreo (http://localhost:8080)
+
+  .\demo.ps1 estado                      Contenedores + ventas por nodo (desde La Paz)
   .\demo.ps1 psql <nodo>                  Abre la consola SQL de un nodo
   .\demo.ps1 sql <nodo> "<consulta>"      Ejecuta una consulta en un nodo
   .\demo.ps1 cortar <nodo>                Simula corte de red del nodo
@@ -134,11 +140,13 @@ function Get-ConexionRemota([string]$c) {
 }
 
 function Invoke-Sql([string]$contenedor, [string]$consulta, [switch]$Valor) {
-    $op = @(); if ($Valor) { $op = @("-tA") }
+    $op = @(); if ($Valor) { $op = @("-tA", "-F", "|") }
+    # application_name = usuario@ip: asi el panel web y pg_stat_activity muestran QUIEN esta conectado
+    $app = "PGAPPNAME=$(Get-NombreApp)"
     if (Test-Local $contenedor) {
-        docker exec -i $contenedor psql -U postgres -d bolivia @op -c $consulta
+        docker exec -i -e $app $contenedor psql -U postgres -d bolivia @op -c $consulta
     } else {
-        docker exec -i -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota $contenedor) @op -c $consulta
+        docker exec -i -e PGPASSWORD=$CLAVE_PG -e $app (Get-Cliente) psql (Get-ConexionRemota $contenedor) @op -c $consulta
     }
 }
 
@@ -161,15 +169,253 @@ function Show-NoLocal([string]$c, [string]$accion) {
 
 function Write-Titulo([string]$t) { Write-Host "`n=== $t ===" -ForegroundColor Cyan }
 
-switch ($Comando.ToLower()) {
+# =====================================================================
+#  CONTROL DE ACCESO: solo entran los trabajadores registrados en la
+#  tabla "trabajadores" del nodo central (La Paz). Cada intento, permitido
+#  o denegado, queda en la tabla "accesos" (auditoria).
+#  La sesion se guarda en el archivo .sesion (no se sube a GitHub) y dura 8 horas.
+# =====================================================================
+$ARCHIVO_SESION = Join-Path $PSScriptRoot ".sesion"
+$script:SESION = $null
+
+function Get-MisIps {
+    return @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
+        Select-Object -ExpandProperty IPAddress)
+}
+
+function Get-IpPrincipal {
+    # Prefiere la IP de la VPN (Tailscale 100.x / Radmin 26.x)
+    $ips = Get-MisIps
+    $vpn = $ips | Where-Object { $_ -like "100.*" -or $_ -like "26.*" } | Select-Object -First 1
+    if ($vpn) { return $vpn }
+    # Luego la tarjeta real (WiFi / cable), no las virtuales de Docker/WSL (vEthernet)
+    $real = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.InterfaceAlias -notmatch "vEthernet|Loopback" } |
+        Select-Object -First 1 -ExpandProperty IPAddress
+    if ($real) { return $real }
+    if ($ips.Count -gt 0) { return $ips[0] }
+    return "local"
+}
+
+function Get-Sesion {
+    if ($script:SESION) { return $script:SESION }
+    if (-not (Test-Path $ARCHIVO_SESION)) { return $null }
+    try { $s = Get-Content $ARCHIVO_SESION -Raw | ConvertFrom-Json } catch { return $null }
+    if ([datetime]$s.vence -lt (Get-Date)) { Remove-Item $ARCHIVO_SESION -Force; return $null }
+    $script:SESION = $s
+    return $s
+}
+
+function Get-NombreApp {
+    $s = Get-Sesion
+    if ($s) { return "$($s.usuario)@$($s.ip)" }
+    return "demo.ps1"
+}
+
+function ConvertTo-Literal([string]$t) { return "'" + $t.Replace("'", "''") + "'" }
+
+function Test-CentralAlcanzable {
+    return (Test-Local "nodo1_lapaz") -or $RED.ContainsKey(1)
+}
+
+function Write-Auditoria([string]$accion, [string]$resultado = "PERMITIDO", [string]$motivo = "") {
+    # Deja constancia en La Paz; si La Paz no responde, no detiene el comando
+    if (-not (Test-CentralAlcanzable)) { return }
+    $s = Get-Sesion
+    $u = if ($s) { $s.usuario } else { "(sin sesion)" }
+    $m = if ($motivo) { ConvertTo-Literal $motivo } else { "NULL" }
+    $q = "SELECT registrar_evento($(ConvertTo-Literal $u), $(ConvertTo-Literal (Get-IpPrincipal)), " +
+         "$(ConvertTo-Literal "$env:COMPUTERNAME (PowerShell)"), $(ConvertTo-Literal $accion), '$resultado', $m)"
+    Invoke-Sql "nodo1_lapaz" $q -Valor *> $null
+}
+
+function Install-Seguridad {
+    # Instalaciones anteriores a esta version: crea el registro de trabajadores si falta
+    $q = "SELECT to_regprocedure('verificar_acceso(text,text,text[],text,text)') IS NOT NULL"
+    if ("$(Invoke-Sql 'nodo1_lapaz' $q -Valor 2>$null)".Trim() -eq "t") { return $true }
+    Write-Host "Creando el registro de trabajadores en La Paz (scripts/07_seguridad.sql)..." -ForegroundColor DarkGray
+    if (Test-Local "nodo1_lapaz") {
+        docker exec nodo1_lapaz psql -U postgres -d bolivia -q -v ON_ERROR_STOP=1 -f /scripts/07_seguridad.sql *> $null
+    } else {
+        docker exec -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota "nodo1_lapaz") -q -v ON_ERROR_STOP=1 -f /scripts/07_seguridad.sql *> $null
+    }
+    return ("$(Invoke-Sql 'nodo1_lapaz' $q -Valor 2>$null)".Trim() -eq "t")
+}
+
+function Start-Central {
+    # Enciende SOLO La Paz (alli esta el registro de trabajadores). Devuelve si ya estaba encendida.
+    $antes = (docker inspect -f "{{.State.Running}}" nodo1_lapaz 2>$null) -eq "true"
+    if (-not $antes) {
+        Write-Host "Encendiendo el nodo central (La Paz), donde esta el registro de trabajadores..." -ForegroundColor DarkGray
+        docker compose --progress quiet up -d nodo1_lapaz
+        for ($i = 0; $i -lt 120; $i++) {
+            if ((docker inspect -f "{{.State.Health.Status}}" nodo1_lapaz 2>$null) -eq "healthy") { break }
+            Start-Sleep -Seconds 2
+        }
+    }
+    $script:LOCALES = $null
+    return $antes
+}
+
+function Request-Login([string]$u, [string]$p, [string]$accion) {
+    # Verifica usuario, clave y computadora (IP) en La Paz. Si es valido, guarda la sesion.
+    if (-not (Test-CentralAlcanzable)) {
+        Write-Host "No se puede verificar el acceso: La Paz no esta en esta computadora y no hay NODO1_HOST en red.env." -ForegroundColor Red
+        return $false
+    }
+    if (-not $u) { $u = Read-Host "Usuario" }
+    if (-not $p) {
+        $sec = Read-Host "Clave" -AsSecureString
+        $p = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+    }
+    if (-not (Install-Seguridad)) {
+        Write-Host "No se puede verificar el acceso: el nodo central (La Paz) no responde." -ForegroundColor Red
+        return $false
+    }
+    $ips = @(Get-MisIps | ForEach-Object { ConvertTo-Literal $_ })
+    $arr = if ($ips.Count -gt 0) { "ARRAY[$($ips -join ',')]::text[]" } else { "NULL" }
+    $q = "SELECT resultado, coalesce(nombre,''), coalesce(rol,''), coalesce(nodo_id::text,''), coalesce(motivo,'') " +
+         "FROM verificar_acceso($(ConvertTo-Literal $u), $(ConvertTo-Literal $p), $arr, " +
+         "$(ConvertTo-Literal "$env:COMPUTERNAME (PowerShell)"), $(ConvertTo-Literal $accion))"
+    $r = Invoke-Sql "nodo1_lapaz" $q -Valor 2>$null | Select-Object -First 1
+    if (-not $r) { Write-Host "No se pudo contactar al nodo central (La Paz)." -ForegroundColor Red; return $false }
+    $f = "$r".Split('|')
+    if ($f[0] -ne "PERMITIDO") {
+        Remove-Item $ARCHIVO_SESION -Force -ErrorAction SilentlyContinue   # se cierra cualquier sesion anterior
+        $script:SESION = $null
+        Write-Host "ACCESO DENEGADO: $($f[4])" -ForegroundColor Red
+        Write-Host "Solo entran los trabajadores registrados en el nodo central. El intento quedo registrado." -ForegroundColor Red
+        return $false
+    }
+    $script:CREDENCIAL = @($u, $p)   # solo en memoria: reiniciar la reutiliza para no preguntar dos veces
+    $nodo = 0; if ($f[3]) { $nodo = [int]$f[3] }
+    $s = [ordered]@{ usuario = $u.ToLower(); nombre = $f[1]; rol = $f[2]; nodo = $nodo
+                     ip = (Get-IpPrincipal); vence = (Get-Date).AddHours(8).ToString("o") }
+    $s | ConvertTo-Json | Set-Content -Path $ARCHIVO_SESION -Encoding UTF8
+    $script:SESION = $null
+    $extra = if ($nodo) { " - $($NOMBRE[$nodo])" } else { "" }
+    Write-Host "ACCESO PERMITIDO. Bienvenido(a), $($f[1]) (rol $($f[2])$extra)" -ForegroundColor Green
+    return $true
+}
+
+function Get-MotivoDenegado([string]$cmd) {
+    # Devuelve $null si el rol de la sesion puede ejecutar el comando, o el motivo si no puede
+    $s = Get-Sesion
+    $rol = $s.rol
+    if ($rol -eq "ADMIN") { return $null }
+    $nodoArg = 0
+    if ($cmd -in @("psql", "sql", "cortar", "reconectar", "venta", "mas-ventas")) { $nodoArg = $NUM[(Get-Contenedor $Args2[0])] }
+    $propio = ($rol -eq "OPERADOR" -and $nodoArg -eq [int]$s.nodo)
+    switch ($cmd) {
+        { $_ -in @("estado", "monitor", "stock", "panel") } { return $null }
+        { $_ -in @("cortar", "reconectar", "venta", "mas-ventas", "psql") } {
+            if ($propio) { return $null }
+            return "solo el OPERADOR de ese nodo (o el ADMIN) puede hacerlo"
+        }
+        "sql" {
+            if ($propio) { return $null }
+            $q = ($Args2[1..($Args2.Count - 1)] -join " ")
+            if ($q -match '^\s*(SELECT|EXPLAIN|WITH|SHOW|TABLE)\b' -and
+                $q -notmatch '\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|COPY|registrar_venta)\b') { return $null }
+            return "en ese nodo solo puede hacer consultas de lectura (SELECT / EXPLAIN)"
+        }
+        { $_ -in @("traspaso", "caida-traspaso", "recuperar") } {
+            if ($rol -eq "COORDINADOR") { return $null }
+            return "solo el COORDINADOR o el ADMIN ejecutan transacciones distribuidas (2PC)"
+        }
+        "catalogo" {
+            if ($rol -eq "OPERADOR" -and [int]$s.nodo -eq 1) { return $null }
+            return "solo el operador de La Paz (maestro del catalogo) o el ADMIN cambian precios"
+        }
+        default { return "requiere rol ADMIN" }
+    }
+}
+
+# ---------- Puerta de entrada: estos comandos exigen sesion y permiso ----------
+$cmd = $Comando.ToLower()
+$PROTEGIDOS = @("estado", "psql", "sql", "cortar", "reconectar", "venta", "traspaso", "caida-traspaso", "stock",
+                "mas-ventas", "recuperar", "catalogo", "presentacion", "monitor", "red-configurar", "panel")
+$CRITICOS = @("cortar", "reconectar", "venta", "traspaso", "caida-traspaso", "recuperar", "catalogo",
+              "mas-ventas", "red-configurar", "psql", "presentacion")
+if ($PROTEGIDOS -contains $cmd) {
+    $s = Get-Sesion
+    if (-not $s) {
+        Write-Host "No hay una sesion abierta. Solo los trabajadores registrados pueden usar el sistema." -ForegroundColor Red
+        Write-Host "Inicia sesion con:  .\demo.ps1 login   (o .\demo.ps1 iniciar si el sistema esta apagado)" -ForegroundColor Yellow
+        exit 1
+    }
+    $motivo = Get-MotivoDenegado $cmd
+    $accion = ("$cmd $($Args2 -join ' ')").Trim()
+    if ($accion.Length -gt 110) { $accion = $accion.Substring(0, 110) }
+    if ($motivo) {
+        Write-Host "PERMISO DENEGADO para $($s.usuario) (rol $($s.rol)): $motivo" -ForegroundColor Red
+        Write-Auditoria $accion "DENEGADO" $motivo
+        exit 1
+    }
+    if ($CRITICOS -contains $cmd) { Write-Auditoria $accion }
+}
+
+switch ($cmd) {
+
+    "login" {
+        if (-not (Test-Local "nodo1_lapaz") -and -not $RED.ContainsKey(1)) {
+            Write-Host "La Paz no esta en esta computadora. Si el sistema esta apagado usa: .\demo.ps1 iniciar" -ForegroundColor Yellow
+            exit 1
+        }
+        if (-not (Request-Login $Args2[0] $Args2[1] "login PowerShell")) { exit 1 }
+    }
+
+    "logout" {
+        if (Get-Sesion) { Write-Auditoria "logout PowerShell" "INFO" }
+        Remove-Item $ARCHIVO_SESION -Force -ErrorAction SilentlyContinue
+        Write-Host "Sesion cerrada." -ForegroundColor Green
+    }
+
+    "quien" {
+        $s = Get-Sesion
+        if (-not $s) { Write-Host "No hay sesion abierta (.\demo.ps1 login)." -ForegroundColor Yellow; exit 1 }
+        Write-Host "Usuario : $($s.usuario)"
+        Write-Host "Nombre  : $($s.nombre)"
+        Write-Host "Rol     : $($s.rol)$(if ($s.nodo) { ' - ' + $NOMBRE[[int]$s.nodo] })"
+        Write-Host "Equipo  : $env:COMPUTERNAME ($($s.ip))"
+        Write-Host "Vence   : $(([datetime]$s.vence).ToString('dd/MM/yyyy HH:mm'))"
+    }
+
+    "panel" {
+        # En MODO RED el panel contacta por IP a los nodos de otras computadoras
+        foreach ($n in 1..6) { Remove-Item "Env:NODO${n}_HOST", "Env:NODO${n}_PORT" -ErrorAction SilentlyContinue }
+        foreach ($c in $NODOS.Values) {
+            $n = $NUM[$c]
+            if (-not (Test-Local $c) -and $RED.ContainsKey($n)) {
+                Set-Item "Env:NODO${n}_HOST" $RED[$n]; Set-Item "Env:NODO${n}_PORT" (5430 + $n)
+            }
+        }
+        docker compose --progress quiet up -d panel
+        if ($LASTEXITCODE -ne 0) { Write-Host "No se pudo encender el panel." -ForegroundColor Red; exit 1 }
+        Write-Host "Panel web en http://localhost:8080  (entra con tu usuario y clave de trabajador)" -ForegroundColor Green
+        Write-Host "Desde otra computadora de la VPN: http://$(Get-IpPrincipal):8080" -ForegroundColor DarkGray
+        Start-Sleep -Seconds 2
+        Start-Process "http://localhost:8080"
+    }
 
     "iniciar" {
+        # 1) Se enciende SOLO La Paz y se identifica al trabajador; si no esta registrado, no entra.
+        Write-Titulo "Identificacion del trabajador"
+        $estaba = Start-Central
+        if (-not (Request-Login $Args2[0] $Args2[1] "iniciar sistema")) {
+            if (-not $estaba) { docker compose --progress quiet stop nodo1_lapaz *> $null }
+            Write-Host "El sistema NO se inicio." -ForegroundColor Red
+            exit 1
+        }
+        # 2) Trabajador valido: se encienden los demas nodos y se configura todo
         Write-Titulo "Encendiendo los 6 nodos (la primera vez tarda unos minutos)"
         docker rm -f configurador *> $null    # borra el registro de ejecuciones anteriores
         docker compose up -d
         Write-Titulo "Esperando al configurador (replicacion, datos, vistas)..."
         docker wait configurador | Out-Null
         docker logs configurador
+        Write-Host "`nPanel web de monitoreo: http://localhost:8080  (o .\demo.ps1 panel)" -ForegroundColor Green
     }
 
     "estado" {
@@ -189,8 +435,9 @@ switch ($Comando.ToLower()) {
 
     "psql" {
         $c = Get-Contenedor $Args2[0]
-        if (Test-Local $c) { docker exec -it $c psql -U postgres -d bolivia }
-        else { docker exec -it -e PGPASSWORD=$CLAVE_PG (Get-Cliente) psql (Get-ConexionRemota $c) }
+        $app = "PGAPPNAME=$(Get-NombreApp)"
+        if (Test-Local $c) { docker exec -it -e $app $c psql -U postgres -d bolivia }
+        else { docker exec -it -e PGPASSWORD=$CLAVE_PG -e $app (Get-Cliente) psql (Get-ConexionRemota $c) }
     }
 
     "sql" {
@@ -576,20 +823,39 @@ cat /tmp/monitor_*
     }
 
     "red-firewall" {
-        # Abre los puertos 5431-5436 en el firewall de Windows (requiere administrador)
+        # Abre los puertos 5431-5436 (nodos) y 8080 (panel web) en el firewall de Windows (requiere administrador)
         $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
         if (-not $admin) {
             Write-Host "Abre PowerShell COMO ADMINISTRADOR, entra a la carpeta del proyecto y repite: .\demo.ps1 red-firewall" -ForegroundColor Yellow
             exit 1
         }
         Remove-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -ErrorAction SilentlyContinue
-        New-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -Direction Inbound -Protocol TCP -LocalPort 5431-5436 -Action Allow | Out-Null
-        Write-Host "Firewall listo: las otras computadoras pueden conectarse a los puertos 5431-5436." -ForegroundColor Green
+        New-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -Direction Inbound -Protocol TCP -LocalPort @("5431-5436", "8080") -Action Allow | Out-Null
+        Write-Host "Firewall listo: las otras computadoras pueden conectarse a los puertos 5431-5436 (nodos) y 8080 (panel web)." -ForegroundColor Green
     }
 
     "red-nodo" {
         if ($Args2.Count -lt 1) { Write-Host "Uso: .\demo.ps1 red-nodo <nodo> [nodo...]   (ej: .\demo.ps1 red-nodo beni)"; exit 1 }
         $conts = @($Args2 | ForEach-Object { Get-Contenedor $_ })
+        # Identificacion: La Paz (registro de trabajadores) debe estar encendida primero
+        Write-Titulo "Identificacion del trabajador"
+        $estaba = $true
+        if ($conts -contains "nodo1_lapaz") { $estaba = Start-Central }
+        elseif (-not $RED.ContainsKey(1)) {
+            Write-Host "Falta NODO1_HOST en red.env: hace falta La Paz para verificar a los trabajadores." -ForegroundColor Red; exit 1
+        }
+        if (-not (Request-Login $env:DEMO_USUARIO $env:DEMO_CLAVE "red-nodo $($Args2 -join ' ')")) {
+            if (-not $estaba) { docker compose --progress quiet stop nodo1_lapaz *> $null }
+            exit 1
+        }
+        $s = Get-Sesion
+        $ajenos = @($conts | Where-Object { $s.rol -ne "ADMIN" -and -not ($s.rol -eq "OPERADOR" -and $NUM[$_] -eq [int]$s.nodo) })
+        if ($ajenos.Count -gt 0) {
+            Write-Host "PERMISO DENEGADO: $($s.usuario) (rol $($s.rol)) no puede encender $($ajenos -join ', ')." -ForegroundColor Red
+            Write-Auditoria "red-nodo $($Args2 -join ' ')" "DENEGADO" "no es el operador de ese nodo"
+            if (-not $estaba) { docker compose --progress quiet stop nodo1_lapaz *> $null }
+            exit 1
+        }
         Write-Titulo "Encendiendo en esta computadora: $($conts -join ', ')"
         docker compose --progress quiet up -d @conts
         Write-Host "Esperando a que esten listos..." -ForegroundColor DarkGray
@@ -620,13 +886,24 @@ cat /tmp/monitor_*
     }
 
     "reiniciar" {
+        # Borrar todo es la accion mas peligrosa: solo un ADMIN identificado puede hacerlo
+        Write-Titulo "Reiniciar BORRA todos los datos: se requiere un usuario ADMIN"
+        Start-Central | Out-Null
+        if (-not (Request-Login $Args2[0] $Args2[1] "reiniciar (borrar todo)")) { exit 1 }
+        if ((Get-Sesion).rol -ne "ADMIN") {
+            Write-Host "PERMISO DENEGADO: solo un ADMIN puede borrar y recrear el sistema." -ForegroundColor Red
+            Write-Auditoria "reiniciar (borrar todo)" "DENEGADO" "requiere rol ADMIN"
+            exit 1
+        }
         Write-Host "Esto BORRA todos los datos y recrea el sistema. Continuar? (s/n)" -ForegroundColor Yellow
         if ((Read-Host) -ne "s") { exit 0 }
+        Write-Auditoria "reiniciar (borrar todo)"
         docker compose down -v
-        & $PSCommandPath iniciar
+        Write-Host "Sistema borrado. Al recrearlo, el registro de trabajadores vuelve a los usuarios iniciales." -ForegroundColor Yellow
+        & $PSCommandPath iniciar $script:CREDENCIAL[0] $script:CREDENCIAL[1]
     }
 
     default {
-        Get-Content $PSCommandPath -TotalCount 28 | Select-Object -Skip 1 | ForEach-Object { Write-Host $_ }
+        foreach ($l in (Get-Content $PSCommandPath | Select-Object -Skip 1)) { if ($l -eq "#>") { break }; Write-Host $l }
     }
 }
