@@ -210,6 +210,13 @@ services:
       NODO5_PORT: ${NODO5_PORT:-5432}
       NODO6_HOST: ${NODO6_HOST:-nodo6_beni}
       NODO6_PORT: ${NODO6_PORT:-5432}
+      # Nombre del integrante de cada nodo (comentario "| Nombre" en red.env)
+      NODO1_RESPONSABLE: ${NODO1_RESPONSABLE:-}
+      NODO2_RESPONSABLE: ${NODO2_RESPONSABLE:-}
+      NODO3_RESPONSABLE: ${NODO3_RESPONSABLE:-}
+      NODO4_RESPONSABLE: ${NODO4_RESPONSABLE:-}
+      NODO5_RESPONSABLE: ${NODO5_RESPONSABLE:-}
+      NODO6_RESPONSABLE: ${NODO6_RESPONSABLE:-}
     volumes:
       - ./coordinador:/app
       - /var/run/docker.sock:/var/run/docker.sock

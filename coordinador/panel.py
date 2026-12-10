@@ -51,6 +51,8 @@ NODO_DEPTO = {v: k for k, v in DEPTO_NODO.items()}
 DIRECCION = {n: (os.environ.get(f"NODO{n}_HOST", c), int(os.environ.get(f"NODO{n}_PORT", "5432")))
              for n, (_, c, _) in NODOS.items()}
 
+# Integrante que corre cada nodo en modo red (demo.ps1 lo toma de red.env)
+RESPONSABLE = {n: os.environ.get(f"NODO{n}_RESPONSABLE", "").strip() for n in NODOS}
 estado = {"nodos": {}, "actualizado": None}
 eventos = deque(maxlen=60)
 cambios = deque(maxlen=80)          # modificaciones detectadas en las bases de datos
@@ -163,7 +165,8 @@ def sondear_nodo(n, salida):
                     {"suscriptor": s, "estado": e, "pendiente": b}
                     for s, e, b in c.execute(
                         "SELECT suscriptor, coalesce(estado,''), coalesce(bytes_pendientes,0) "
-                        "FROM estado_replicacion ORDER BY 1").fetchall()]
+                        "FROM estado_replicacion ORDER BY 1").fetchall()
+                ] if c.execute("SELECT to_regclass('estado_replicacion') IS NOT NULL").fetchone()[0] else []
                 r["trabajadores"] = [
                     {"usuario": u, "nombre": no, "rol": ro, "nodo": nd, "ip": ip, "activo": ac,
                      "ultimo": ul.strftime("%d/%m %H:%M") if ul else ""}
@@ -549,7 +552,8 @@ class Manejador(BaseHTTPRequestHandler):
                 if t["rol"] == "OPERADOR" and t["activo"] and t["nodo"]:
                     responsables.setdefault(t["nodo"], []).append(t["nombre"])
             for x in nodos:
-                x["responsable"] = ", ".join(responsables.get(x["id"], [])) or "-"
+                # En modo red manda el nombre del integrante que corre el nodo (red.env)
+                x["responsable"] = RESPONSABLE.get(x["id"]) or ", ".join(responsables.get(x["id"], [])) or "-"
             ventas = [v for x in nodos for v in x.get("ultimas_ventas", [])]
             datos["ultimas_ventas"] = sorted(ventas, key=lambda v: v["orden"], reverse=True)[:12]
             datos["trabajadores"] = todos if ses["rol"] == "ADMIN" else []

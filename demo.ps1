@@ -86,10 +86,14 @@ $NOMBRE = @{ 1 = "Nodo 1 - La Paz"; 2 = "Nodo 2 - Santa Cruz"; 3 = "Nodo 3 - Coc
              4 = "Nodo 4 - Tarija"; 5 = "Nodo 5 - Oruro"; 6 = "Nodo 6 - Beni" }
 $CLAVE_PG = "bolivia123"
 $RED = @{}
+$RESPONSABLE = @{}   # nombre del integrante de cada nodo (comentario "| Nombre" en red.env)
 $ARCHIVO_RED = Join-Path $PSScriptRoot "red.env"
 if (Test-Path $ARCHIVO_RED) {
-    foreach ($l in Get-Content $ARCHIVO_RED) {
-        if ($l -match '^\s*NODO(\d)_HOST\s*=\s*([^\s#]+)') { $RED[[int]$Matches[1]] = $Matches[2] }
+    foreach ($l in Get-Content $ARCHIVO_RED -Encoding UTF8) {
+        if ($l -match '^\s*NODO(\d)_HOST\s*=\s*([^\s#]+)') {
+            $nn = [int]$Matches[1]; $RED[$nn] = $Matches[2]
+            if ($l -match '\|\s*([^|]+?)\s*$') { $RESPONSABLE[$nn] = ($Matches[1] -replace '\s*\(.*\)$', '') }
+        }
     }
 }
 $script:LOCALES = $null
@@ -263,7 +267,8 @@ function Start-Central {
 function Start-Panel {
     # Enciende el panel web de ESTA computadora. En MODO RED le pasa la IP de los nodos de las demas.
     # Ademas sirve de "agente": por el, la central enciende o apaga los nodos de esta computadora.
-    foreach ($n in 1..6) { Remove-Item "Env:NODO${n}_HOST", "Env:NODO${n}_PORT" -ErrorAction SilentlyContinue }
+    foreach ($n in 1..6) { Remove-Item "Env:NODO${n}_HOST", "Env:NODO${n}_PORT", "Env:NODO${n}_RESPONSABLE" -ErrorAction SilentlyContinue }
+    foreach ($n in $RESPONSABLE.Keys) { Set-Item "Env:NODO${n}_RESPONSABLE" $RESPONSABLE[$n] }
     foreach ($c in $NODOS.Values) {
         $n = $NUM[$c]
         if (-not (Test-Local $c) -and $RED.ContainsKey($n)) {
