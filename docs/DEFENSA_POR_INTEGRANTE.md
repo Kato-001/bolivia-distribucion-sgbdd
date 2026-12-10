@@ -9,8 +9,23 @@ Cada integrante tiene **un área del proyecto** de la que es responsable. Para c
 
 > **Muy importante:** cada uno debe **ejecutar su demostración al menos 2 veces antes de la defensa** y leer sus archivos. El ingeniero puede pedir "muéstrame dónde está eso en el código" o "ejecútalo otra vez cambiando un valor". Si lo practicaste, lo vas a poder hacer con tranquilidad.
 
-**Antes de practicar:** abre Docker Desktop y ejecuta `.\demo.ps1 iniciar` (pide usuario y clave). Cada integrante tiene su usuario: su nombre en minúsculas y la clave `bolivia2026` (ver [PASO_A_PASO.md](PASO_A_PASO.md), Parte 2). Con tu propio usuario solo puedes operar **tu** nodo; para practicar todos los comandos entra con `sergio` (ADMIN).
-**Antes de la defensa real:** ejecuta `.\demo.ps1 reiniciar` para volver a los 50.000 datos limpios.
+**Cómo está armado para la defensa (modo red):** cada integrante maneja **su nodo en su laptop**, conectados por Tailscale. Cada área de abajo corresponde al **nodo que maneja esa persona**, así sus comandos se ejecutan en su propia laptop:
+
+| Integrante | Nodo que maneja | Dónde corre | Área que defiende |
+|---|---|---|---|
+| Estaca Paco Sergio | 1 La Paz (central) + panel | Su laptop | Arquitectura, Docker, red y central (ADMIN) |
+| Villagra Siles Carlos Andres | 2 Santa Cruz | Su laptop | Fragmentación horizontal y escalabilidad |
+| Vallejos Aquino Luis Miguel | 3 Cochabamba | Laptop de Sergio (Luis lo maneja por la VPN) | Carga de datos y operaciones locales |
+| Torrez Escalante Roberto | 4 Tarija y Chuquisaca | Su laptop | Fragmentación derivada, mixta y JOIN distribuido |
+| Aguilera Malale Angelica Alejandra | 5 Oruro y Potosí | Su laptop | Replicación y consistencia eventual |
+| Lopez Rodriguez Brayan | 6 Beni y Pando | Su laptop (**Linux**) | Caídas y autonomía local |
+| Añez Moreno Ana Carolina | (consulta La Paz por la VPN) | — | Nodo central: catálogo maestro y datos financieros |
+| Candia Garvizu Daniel Esteban | (consulta La Paz por la VPN) | — | Transparencia y optimización de consultas |
+| Cruz Rojas Annett Alejandra | (Sergio ejecuta el 2PC) | — | Coordinador 2PC, recuperación y concurrencia |
+
+**Antes de practicar:** Docker Desktop y Tailscale encendidos, y `.\demo.ps1 login` con tu usuario (tu nombre en minúsculas, clave `bolivia2026`). Con tu usuario **modificas solo tu nodo**; en los demás solo puedes consultar.
+
+> **En modo red NADIE ejecuta `.\demo.ps1 reiniciar` ni `docker compose down -v`:** borran los 50.000 datos de su nodo y hay que volver a configurar todo. Para apagar y prender se usa `.\demo.ps1 apagar <nodo>` y `.\demo.ps1 encender <nodo>`.
 
 ---
 
@@ -104,8 +119,9 @@ Debe terminar con **`TODO LISTO en esta computadora.`** Si sale `[FALTA]`, se ar
 | Torrez Escalante Roberto | Bloque de arriba | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo tarija` | `roberto` / `bolivia2026` | `.\demo.ps1 sql tarija "SELECT count(*) FROM ventas;"` |
 | Aguilera Malale Angelica Alejandra | Bloque de arriba | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo oruro` | `angelica` / `bolivia2026` | `.\demo.ps1 sql oruro "SELECT count(*) FROM ventas;"` |
 | Lopez Rodriguez Brayan (Linux) | Bloque de Linux | `docker ps` (debe salir solo `nodo6_beni` y `bolivia_panel`) | `docker compose up -d nodo6_beni` y `NODO1_HOST=100.92.35.125 NODO1_PORT=5431 docker compose up -d panel` | `brayan` / `bolivia2026` | `docker exec nodo6_beni psql -U postgres -d bolivia -c "SELECT count(*) FROM ventas;"` |
+| Vallejos Aquino Luis Miguel | Bloque de arriba | `.\demo.ps1 red-verificar` (sale que no tiene nodos en su laptop: es normal) | No hace falta: Cochabamba corre en la laptop de Sergio | `luis` / `bolivia2026` | `.\demo.ps1 sql cochabamba "SELECT count(*) FROM ventas;"` |
 
-> Antes de `red-configurar` las ventas salen en **0**: es normal. Cuando Sergio ejecuta `red-configurar`, cada nodo recibe sus datos (Santa Cruz 15.000, Tarija 6.000, Oruro 5.000, Beni 3.000...).
+> Los datos ya están cargados (Sergio ejecutó `red-configurar`): La Paz 11.000 ventas, Santa Cruz 15.000, Cochabamba 10.000, Tarija 6.000, Oruro 5.000 y Beni 3.000, en total **50.000**.
 
 ### Primeras pruebas (cada uno en su laptop, con su nodo)
 
@@ -142,6 +158,32 @@ El ejemplo es de **Roberto (Tarija)**. Cada uno cambia `tarija` por **su** nodo 
 .\demo.ps1 sql tarija "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;"
 ```
 
+**Brayan (Linux, Beni):** en Linux no hay `demo.ps1`; usa `docker exec` directo sobre su nodo (`nodo6_beni`), en la terminal y dentro de la carpeta del proyecto:
+
+```bash
+# Alias para escribir menos (vale mientras la terminal este abierta)
+alias beni='docker exec -i nodo6_beni psql -U postgres -d bolivia -c'
+
+# VER su base de datos
+beni "SELECT count(*) AS ventas FROM ventas;"
+beni "SELECT departamento_id, count(*), sum(total_bs) FROM ventas GROUP BY 1;"
+beni "SELECT id_venta, fecha_hora, departamento_id, total_bs FROM ventas ORDER BY fecha_hora DESC LIMIT 5;"
+
+# MODIFICAR su base de datos: una venta nueva (descuenta inventario)
+beni "SELECT registrar_venta((SELECT id_cliente FROM clientes_datos_generales ORDER BY random() LIMIT 1), (1 + floor(random()*200))::int, 1) AS id_venta_nueva;"
+beni "UPDATE inventario SET stock_actual = stock_actual + 5 WHERE id_producto = 10 RETURNING id_almacen, stock_actual;"
+
+# REGLAS (DEBEN dar error): venta de La Paz en Beni y cambiar precio en la replica
+beni "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',60000001,1);"
+beni "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;"
+
+# Apagar y encender su nodo (en la pagina pasa a ambar y vuelve a verde)
+docker compose stop nodo6_beni
+docker compose start nodo6_beni
+```
+
+> Con `docker exec` Brayan entra como `postgres` a **su** nodo: ahí no hay control por usuario (eso lo hace `demo.ps1`). Las reglas de la base (CHECK de fragmentación y réplica de solo lectura) sí se cumplen igual. Si instala PowerShell en Linux (`sudo snap install powershell --classic`), puede usar `pwsh ./demo.ps1` como los demás.
+
 ### Pruebas en el nodo de OTRO (solo puede ver, no modificar)
 
 ```powershell
@@ -154,6 +196,8 @@ El ejemplo es de **Roberto (Tarija)**. Cada uno cambia `tarija` por **su** nodo 
 # Apagar el nodo de otro: PERMISO DENEGADO
 .\demo.ps1 apagar beni
 ```
+
+> El ejemplo usa `beni` como nodo ajeno. **Brayan** no puede hacer estas pruebas con `docker exec` (entraría como `postgres`); se las muestra otro compañero usando `beni`, o él usa `pwsh ./demo.ps1` con `tarija`.
 
 ### Encender y apagar (su nodo; Sergio, todos)
 
@@ -175,15 +219,15 @@ El ejemplo es de **Roberto (Tarija)**. Cada uno cambia `tarija` por **su** nodo 
 | # | Quién | Qué hace | Qué debe verse |
 |---|---|---|---|
 | 1 | Sergio | `.\demo.ps1 sql lapaz "SELECT nodo_origen, count(*) FROM ventas_nacionales GROUP BY 1 ORDER BY 1;"` | Las ventas de todas las laptops con **una sola consulta** |
-| 2 | Brayan | Desconecta Tailscale | Beni en 🔴 **PC NO CONECTADA** en la página |
-| 3 | Brayan (sin red) | `.\demo.ps1 sql beni "SELECT count(*) FROM ventas;"` | Su nodo sigue funcionando (**autonomía local**) |
+| 2 | Brayan | `sudo tailscale down` | Beni en 🔴 **PC NO CONECTADA** en la página |
+| 3 | Brayan (sin red) | `docker exec nodo6_beni psql -U postgres -d bolivia -c "SELECT count(*) FROM ventas;"` | Su nodo sigue funcionando (**autonomía local**) |
 | 4 | Sergio | `.\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales_disponibles();"` | Aviso *Beni no disponible* y el total de los demás |
 | 5 | Sergio | `.\demo.ps1 catalogo 10 99.90` | Los nodos conectados reciben el precio; Beni no |
-| 6 | Brayan | Reconecta Tailscale | Beni en 🟢 y recibe el precio que se perdió (**consistencia eventual**) |
+| 6 | Brayan | `sudo tailscale up` | Beni en 🟢 y recibe el precio que se perdió (**consistencia eventual**) |
 | 7 | Sergio | `.\demo.ps1 apagar santacruz` | Santa Cruz en 🟠; Carlos consulta su nodo y le da error |
 | 8 | Sergio | `.\demo.ps1 encender santacruz` | Santa Cruz en 🟢; a Carlos le vuelve a funcionar |
 | 9 | Sergio | `.\demo.ps1 traspaso SC BE 10 5` | Traspaso 2PC entre la laptop de Carlos y la de Brayan |
-| 10 | Sergio + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan desconecta Tailscale | **ROLLBACK** automático en Santa Cruz |
+| 10 | Sergio + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan ejecuta `sudo tailscale down` | **ROLLBACK** automático en Santa Cruz (después Brayan: `sudo tailscale up`) |
 | 11 | Sergio | `.\demo.ps1 sql lapaz "SELECT fecha_hora, usuario, accion, resultado FROM accesos ORDER BY id_acceso DESC LIMIT 15;"` | La bitácora con todo lo que hizo cada uno, incluidos los PERMISO DENEGADO |
 
 > Las restricciones por usuario se cumplen usando `demo.ps1`. Si alguien entra directo con VS Code (SQLTools), pgAdmin o DBeaver, usa el usuario `postgres` y ahí no hay control por integrante. Para las pruebas usen siempre `demo.ps1`.
@@ -193,44 +237,47 @@ El ejemplo es de **Roberto (Tarija)**. Cada uno cambia `tarija` por **su** nodo 
 
 ## Reparto de áreas
 
-| # | Integrante | Área | Pruebas de la guía |
-|---|---|---|---|
-| 1 | Estaca Paco Sergio | Coordinación, arquitectura y Docker | 1 |
-| 2 | Aguilera Malale Angelica Alejandra | Nodo 1 La Paz: nodo central, catálogo maestro y datos financieros | 3, 4 |
-| 3 | Añez Moreno Ana Carolina | Nodo 2 Santa Cruz: fragmentación horizontal de VENTAS y escalabilidad | 2, 13 |
-| 4 | Candia Garvizu Daniel Esteban | Nodo 3 Cochabamba: carga de datos y operaciones locales | — (demostración propia) |
-| 5 | Cruz Rojas Annett Alejandra | Nodo 4 Tarija y Chuquisaca: fragmentación derivada, mixta y JOIN distribuido | 6 |
-| 6 | Lopez Rodriguez Brayan | Nodo 5 Oruro y Potosí: replicación y consistencia eventual | 8 |
-| 7 | Torrez Escalante Roberto | Nodo 6 Beni y Pando: caídas, autonomía local y participante del 2PC | 7, 10 |
-| 8 | Vallejos Aquino Luis Miguel | Transparencia y optimización de consultas (postgres_fdw y vistas) | 5, 5B |
-| 9 | Villagra Siles Carlos Andres | Coordinador 2PC, recuperación y concurrencia | 9, 11, 12 |
+Cada área corresponde al **nodo que maneja esa persona en red**, así cada uno demuestra su parte en su propia laptop.
 
-**Orden sugerido para exponer** (sigue el recorrido de un dato): 1 → 2 → 3 → 4 → 5 → 6 → 8 → 7 → 9. Primero se arma la infraestructura, luego los datos y su distribución, después las consultas y al final las fallas y transacciones.
+| # | Integrante | Nodo en red | Área | Pruebas de la guía |
+|---|---|---|---|---|
+| 1 | Estaca Paco Sergio | 1 La Paz (central) | Coordinación, arquitectura, Docker y red | 1 |
+| 2 | Villagra Siles Carlos Andres | 2 Santa Cruz | Fragmentación horizontal de VENTAS y escalabilidad | 2, 13 |
+| 3 | Vallejos Aquino Luis Miguel | 3 Cochabamba | Carga de datos y operaciones locales | — (demostración propia) |
+| 4 | Torrez Escalante Roberto | 4 Tarija y Chuquisaca | Fragmentación derivada, mixta y JOIN distribuido | 6 |
+| 5 | Aguilera Malale Angelica Alejandra | 5 Oruro y Potosí | Replicación y consistencia eventual | 8 |
+| 6 | Lopez Rodriguez Brayan | 6 Beni y Pando (Linux) | Caídas, autonomía local y participante del 2PC | 7, 10 |
+| 7 | Añez Moreno Ana Carolina | — (consulta La Paz) | Nodo central: catálogo maestro y datos financieros | 3, 4 |
+| 8 | Candia Garvizu Daniel Esteban | — (consulta La Paz) | Transparencia y optimización de consultas | 5, 5B |
+| 9 | Cruz Rojas Annett Alejandra | — (Sergio ejecuta) | Coordinador 2PC, recuperación y concurrencia | 9, 11, 12 |
+
+**Orden sugerido para exponer** (sigue el recorrido de un dato): 1 → 7 → 2 → 3 → 4 → 5 → 8 → 6 → 9. Primero la infraestructura y la central, luego los datos y su distribución por nodo, después las consultas y al final las fallas y transacciones.
 
 > El reparto se puede cambiar: si alguien domina más otro tema, intercambien secciones completas.
 
 ---
 
-## 1. Estaca Paco Sergio — Coordinación, arquitectura y Docker
+## 1. Estaca Paco Sergio — Coordinación, arquitectura, Docker y red (nodo central)
 
 ### Aporte
-Diseñó la **arquitectura general** de 6 nodos y la montó en **Docker**. Escribió el `docker-compose.yml` con los 6 servidores PostgreSQL, la red `bolivia_red`, los volúmenes de datos y los parámetros que necesita el sistema (replicación lógica, 2PC y detección de caídas). También armó el **configurador automático**, que deja todo listo con un solo comando, y la herramienta `demo.ps1` que usa el grupo para las pruebas.
+Diseñó la **arquitectura general** de 6 nodos y la montó en **Docker**. Escribió el `docker-compose.yml` con los 6 servidores PostgreSQL, la red `bolivia_red`, los volúmenes de datos y los parámetros que necesita el sistema (replicación lógica, 2PC y detección de caídas). También armó el **configurador automático**, que deja todo listo con un solo comando, y la herramienta `demo.ps1` que usa el grupo para las pruebas. Para la defensa armó el **modo red**: cada nodo corre en la laptop de un integrante y se conectan por una VPN (Tailscale). Su laptop es la **central**: tiene La Paz, Cochabamba y el panel web, y como ADMIN puede encender y apagar cualquier nodo.
 
 ### Archivos
-`docker-compose.yml`, `scripts/00_init_nodo.sh`, `scripts/configurar.sh`, `demo.ps1`
+`docker-compose.yml`, `scripts/00_init_nodo.sh`, `scripts/configurar.sh`, `demo.ps1`, `red.env`, `coordinador/panel.py`
 
 ### Demostración
 ```powershell
-# Ver los 6 contenedores (servidores) y su estado: deben decir "Up (healthy)"
+# Ver las computadoras del grupo conectadas por la VPN (Tailscale)
+& "C:\Program Files\Tailscale\tailscale.exe" status
+# Ver los contenedores de ESTA laptop: La Paz, Cochabamba y el panel, "Up (healthy)"
 docker compose ps
-# Ver la IP propia de cada nodo dentro de la red bolivia_red
-docker network inspect bolivia_red --format "{{range .Containers}}{{.Name}}  {{.IPv4Address}}{{println}}{{end}}"
 # Ver los discos (volúmenes) donde cada nodo guarda sus datos
 docker volume ls
-# Ver lo que hizo el configurador: replicación, carga de datos, vistas
-docker logs configurador
-# Resumen: nodos en línea y ventas por nodo, visto desde La Paz
-.\demo.ps1 estado
+# Ver los 6 nodos desde La Paz: cuáles responden y cuántas ventas tiene cada uno
+.\demo.ps1 sql lapaz "SELECT * FROM resumen_ventas_por_nodo();"
+# Como central (ADMIN): apagar y encender el nodo de un compañero (se ve en la página)
+.\demo.ps1 apagar santacruz
+.\demo.ps1 encender santacruz
 ```
 
 ### Preguntas
@@ -263,59 +310,7 @@ docker logs configurador
 
 ---
 
-## 2. Aguilera Malale Angelica Alejandra — Nodo 1 La Paz (nodo central)
-
-### Aporte
-Implementó el **nodo central administrativo**. Creó el **catálogo maestro** de 200 productos y lo **publicó** para que llegue a todos los nodos. También creó el **fragmento vertical financiero** de clientes (límite de crédito, saldo, riesgo y estado), que existe solo en La Paz por seguridad. Además, preparó la bitácora del coordinador 2PC y comprobó que los datos financieros no se pueden consultar desde otro nodo.
-
-### Archivos
-`scripts/02_nodo_central.sql`, `scripts/05_clientes_financiero.sql`
-
-### Demostración
-```powershell
-# Ver que el catálogo maestro tiene 200 productos
-.\demo.ps1 sql lapaz "SELECT count(*) AS productos, count(DISTINCT categoria) AS categorias FROM productos_catalogo;"
-# Ver qué tabla publica La Paz para replicar a los demás nodos
-.\demo.ps1 sql lapaz "SELECT pubname, tablename FROM pg_publication_tables;"
-# Ver los datos financieros: cuántos clientes hay por calificación de riesgo
-.\demo.ps1 sql lapaz "SELECT calificacion_riesgo, count(*) AS clientes, sum(saldo_pendiente) AS saldo_total FROM clientes_financiero GROUP BY 1 ORDER BY 1;"
-# Buscar datos financieros en Beni (DEBE dar error: solo están en La Paz)
-.\demo.ps1 sql beni "SELECT * FROM clientes_financiero LIMIT 1;"
-# Unir datos públicos + financieros del cliente: CLIENTES = FC1 ⋈ FC2
-.\demo.ps1 sql lapaz "SELECT id_cliente, razon_social, departamento_id, limite_credito, estado_credito FROM clientes_completos WHERE departamento_id = 'BE' LIMIT 5;"
-```
-
-### Preguntas
-1. **¿Por qué La Paz es el nodo central y no Santa Cruz, que vende más?**
-   > Lo define el enunciado: La Paz es la **sede administrativa** (auditoría, finanzas, catálogo). Que un nodo venda más no lo hace central; ser central significa tener los datos que **todos consultan o que deben controlarse en un solo lugar**.
-
-2. **¿Qué datos de los clientes están solo en La Paz y por qué?**
-   > Límite de crédito, saldo pendiente, calificación de riesgo y estado del crédito (`clientes_financiero`). Son datos **sensibles**: concentrarlos en un nodo permite controlar quién los ve y auditarlos. Las sucursales solo necesitan nombre, NIT, teléfono y dirección para vender.
-
-3. **¿Cómo se relaciona `clientes_financiero` con los clientes de otros nodos si no hay clave foránea entre servidores?**
-   > Por el mismo `id_cliente`, que es único en todo el país gracias a los rangos de ID por nodo. PostgreSQL no permite claves foráneas entre servidores, así que la relación se reconstruye con un JOIN en la vista `clientes_completos`.
-
-4. **¿Por qué `clientes_completos` usa LEFT JOIN y no JOIN?**
-   > Para no perder clientes. Si un cliente nuevo se registró en una sucursal y todavía no tiene ficha financiera, con JOIN desaparecería del resultado; con LEFT JOIN aparece con los datos financieros vacíos.
-
-5. **¿Cómo se cargaron los datos financieros de clientes que están en otros nodos?**
-   > `05_clientes_financiero.sql` lee los clientes de todo el país con la vista distribuida `clientes_nacionales` y crea una ficha por cliente. Usa `ON CONFLICT DO NOTHING` para que, si se ejecuta dos veces, no duplique datos.
-
-6. **¿Qué es una publicación (`PUBLICATION`)?**
-   > Es la definición, en el nodo que origina los cambios, de **qué tablas se replican**. `pub_catalogo` publica `productos_catalogo`. Cada nodo regional crea una suscripción a esa publicación y recibe los INSERT, UPDATE y DELETE.
-
-7. **¿Qué controles tiene el catálogo para que no entren datos incorrectos?**
-   > `precio_unitario > 0` con un `CHECK`, `codigo_barras` único, y nombre y categoría obligatorios. Como la réplica copia exactamente lo que acepta La Paz, validar en el maestro protege a los 6 nodos.
-
-8. **¿Qué guarda La Paz además de sus propias ventas?**
-   > El catálogo maestro, los datos financieros de **todos** los clientes, la bitácora del coordinador 2PC (`coordinador_2pc_log`), las tablas foráneas y vistas para consultar a los demás nodos, y la marca de configuración del sistema.
-
-9. **Si La Paz se cae, ¿qué deja de funcionar y qué sigue funcionando?**
-   > Siguen funcionando las **ventas en todos los nodos regionales**, porque usan su copia local del catálogo. Dejan de funcionar las consultas nacionales, los cambios de precio, los datos financieros y los traspasos (la bitácora 2PC está en La Paz). Es el punto débil conocido; la mejora es una réplica de respaldo (*standby*) de La Paz.
-
----
-
-## 3. Añez Moreno Ana Carolina — Nodo 2 Santa Cruz (fragmentación horizontal)
+## 2. Villagra Siles Carlos Andres — Nodo 2 Santa Cruz (fragmentación horizontal)
 
 ### Aporte
 Implementó y comprobó la **fragmentación horizontal de VENTAS** por `departamento_id` en el nodo de mayor volumen (15.000 ventas). Definió las restricciones `CHECK` que impiden guardar ventas de otro departamento y el **esquema de rangos de ID** para que dos nodos nunca generen el mismo número. También hizo la **prueba de escalabilidad**, cargando 100.000 ventas más en Santa Cruz.
@@ -323,7 +318,7 @@ Implementó y comprobó la **fragmentación horizontal de VENTAS** por `departam
 ### Archivos
 `scripts/01_esquema_local.sql` (tabla `ventas`, `chk_fragmento_ventas`, secuencias), `scripts/06_mas_ventas.sql`
 
-### Demostración
+### Demostración (en su laptop, con el usuario `carlos`)
 ```powershell
 # Ver las ventas de Santa Cruz y su rango de IDs (empiezan en 20.000.001)
 .\demo.ps1 sql santacruz "SELECT departamento_id, count(*) AS ventas, min(id_venta) AS primer_id, max(id_venta) AS ultimo_id FROM ventas GROUP BY 1;"
@@ -365,7 +360,7 @@ Implementó y comprobó la **fragmentación horizontal de VENTAS** por `departam
 
 ---
 
-## 4. Candia Garvizu Daniel Esteban — Nodo 3 Cochabamba (carga de datos y operaciones locales)
+## 3. Vallejos Aquino Luis Miguel — Nodo 3 Cochabamba (carga de datos y operaciones locales)
 
 ### Aporte
 Se encargó de la **carga de datos de prueba** que se ejecuta en cada nodo con `generate_series`: clientes, almacenes, inventario, ventas y detalle, hasta llegar a las 50.000 ventas del país. Comprobó en Cochabamba que los datos son **coherentes** (que el total de cada venta coincide con su detalle). También probó el procedimiento **`registrar_venta()`**, que hace una venta completa usando solo datos del propio nodo.
@@ -373,7 +368,7 @@ Se encargó de la **carga de datos de prueba** que se ejecuta en cada nodo con `
 ### Archivos
 `scripts/03_datos_prueba.sql`, `scripts/01_esquema_local.sql` (función `registrar_venta`)
 
-### Demostración
+### Demostración (en su laptop, con el usuario `luis`; Cochabamba corre en la laptop de Sergio y Luis lo maneja por la VPN)
 ```powershell
 # Contar lo que tiene Cochabamba en cada tabla
 .\demo.ps1 sql cochabamba "SELECT (SELECT count(*) FROM clientes_datos_generales) AS clientes, (SELECT count(*) FROM almacenes) AS almacenes, (SELECT count(*) FROM inventario) AS inventario, (SELECT count(*) FROM ventas) AS ventas, (SELECT count(*) FROM detalle_venta) AS detalles;"
@@ -417,7 +412,7 @@ Se encargó de la **carga de datos de prueba** que se ejecuta en cada nodo con `
 
 ---
 
-## 5. Cruz Rojas Annett Alejandra — Nodo 4 Tarija y Chuquisaca (fragmentación derivada y mixta)
+## 4. Torrez Escalante Roberto — Nodo 4 Tarija y Chuquisaca (fragmentación derivada y mixta)
 
 ### Aporte
 Trabajó en el **sub-nodo regional** que atiende dos departamentos (Tarija y Chuquisaca). Comprobó la **fragmentación derivada** de DETALLE_VENTA (cada detalle vive en el nodo de su venta) y de INVENTARIO (sigue a su almacén), y la **fragmentación mixta** de clientes. Además, armó el **JOIN distribuido** que cruza las ventas de Tarija con los datos de crédito que están en La Paz.
@@ -425,7 +420,7 @@ Trabajó en el **sub-nodo regional** que atiende dos departamentos (Tarija y Chu
 ### Archivos
 `scripts/01_esquema_local.sql` (`detalle_venta`, `inventario`), `scripts/04_fdw_vistas.sql` (vista `ventas_tarija_con_credito`)
 
-### Demostración
+### Demostración (en su laptop, con el usuario `roberto`)
 ```powershell
 # Ver que el nodo 4 guarda ventas de dos departamentos: Tarija y Chuquisaca
 .\demo.ps1 sql tarija "SELECT departamento_id, count(*) AS ventas FROM ventas GROUP BY 1 ORDER BY 1;"
@@ -467,7 +462,7 @@ Trabajó en el **sub-nodo regional** que atiende dos departamentos (Tarija y Chu
 
 ---
 
-## 6. Lopez Rodriguez Brayan — Nodo 5 Oruro y Potosí (replicación)
+## 5. Aguilera Malale Angelica Alejandra — Nodo 5 Oruro y Potosí (replicación)
 
 ### Aporte
 Configuró y probó la **replicación total del catálogo** en los nodos regionales: la **suscripción** de cada nodo a La Paz y el **disparador** que convierte la copia local en solo lectura. Demostró la **consistencia eventual**: con Oruro desconectado se cambia un precio en La Paz, y cuando Oruro vuelve a la red recibe el cambio solo.
@@ -475,7 +470,7 @@ Configuró y probó la **replicación total del catálogo** en los nodos regiona
 ### Archivos
 `scripts/configurar.sh` (paso 1: suscripciones), `scripts/01_esquema_local.sql` (`trg_catalogo_solo_lectura`)
 
-### Demostración
+### Demostración (en su laptop, con el usuario `angelica`)
 ```powershell
 # Contar los productos de la copia del catálogo en Oruro (replicación total)
 .\demo.ps1 sql oruro "SELECT count(*) FROM productos_catalogo;"
@@ -485,7 +480,7 @@ Configuró y probó la **replicación total del catálogo** en los nodos regiona
 .\demo.ps1 sql oruro "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 10;"
 # Simular que se corta el internet de Oruro (sigue encendido, pero aislado)
 .\demo.ps1 cortar oruro
-# Cambiar el precio del producto 10 a Bs 99.90 en La Paz y ver cómo llega a los demás nodos
+# SERGIO (en su laptop) cambia el precio del producto 10 a Bs 99.90 en La Paz: llega a todos menos a Oruro
 .\demo.ps1 catalogo 10 99.90
 # Devolver Oruro a la red
 .\demo.ps1 reconectar oruro
@@ -523,33 +518,48 @@ Configuró y probó la **replicación total del catálogo** en los nodos regiona
 
 ---
 
-## 7. Torrez Escalante Roberto — Nodo 6 Beni y Pando (caídas y autonomía)
+## 6. Lopez Rodriguez Brayan — Nodo 6 Beni y Pando (caídas y autonomía)
 
 ### Aporte
 Hizo las **pruebas de fallo** sobre el nodo más alejado, Beni y Pando, que tiene la conexión más débil. Demostró que, con la red cortada, Beni **sigue vendiendo** (autonomía local) y los otros nodos siguen trabajando. También mostró cómo responden las consultas nacionales cuando falta un nodo, y el lado del **participante** en el 2PC: si Beni se cae a mitad de un traspaso, Santa Cruz hace ROLLBACK automático.
 
 ### Archivos
-`demo.ps1` (comandos `cortar`, `reconectar`, `caida-traspaso`), `scripts/04_fdw_vistas.sql` (funciones tolerantes a fallos)
+`demo.ps1` (comando `caida-traspaso`), `scripts/04_fdw_vistas.sql` (funciones tolerantes a fallos)
 
 ### Demostración
+En **su laptop con Linux** (terminal, en la carpeta del proyecto):
+```bash
+# Alias para escribir menos
+alias beni='docker exec -i nodo6_beni psql -U postgres -d bolivia -c'
+# Ver sus ventas por departamento (Beni y Pando)
+beni "SELECT departamento_id, count(*) AS ventas FROM ventas GROUP BY 1;"
+# Cortar su conexión con el resto del país (sigue encendido, pero aislado)
+sudo tailscale down
+```
+En la **laptop de Sergio**, mientras Beni está aislado:
 ```powershell
-# Simular que se corta el internet de Beni (sigue encendido, pero aislado)
-.\demo.ps1 cortar beni
 # Ver qué nodos responden desde La Paz: Beni debe aparecer SIN CONEXION
 .\demo.ps1 sql lapaz "SELECT * FROM resumen_ventas_por_nodo();"
-# Registrar una venta local en Beni (funciona aunque esté aislado)
-.\demo.ps1 venta beni
 # Contar ventas del país usando solo los nodos que responden (tolerante a fallos)
 .\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales_disponibles();"
-# Devolver Beni a la red
-.\demo.ps1 reconectar beni
-# Prueba automática: Beni se cae a mitad del traspaso -> ROLLBACK en Santa Cruz
+```
+De nuevo en la **laptop de Brayan**:
+```bash
+# Registrar una venta local en Beni: funciona aunque esté aislado (autonomía local)
+beni "SELECT registrar_venta((SELECT id_cliente FROM clientes_datos_generales ORDER BY random() LIMIT 1), (1 + floor(random()*200))::int, 1) AS id_venta_nueva;"
+# Volver a conectarse: en la página Beni vuelve a verde
+sudo tailscale up
+```
+Prueba del 2PC con caída (Sergio + Brayan):
+```powershell
+# SERGIO: traspaso Santa Cruz -> Beni con pausa; en la pausa Brayan ejecuta "sudo tailscale down"
 .\demo.ps1 caida-traspaso
+# Resultado: ROLLBACK en Santa Cruz. Después Brayan ejecuta "sudo tailscale up"
 ```
 
 ### Preguntas
 1. **¿Por qué cortan la red en lugar de apagar el contenedor?**
-   > Porque así se parece más a la realidad: el servidor de Beni sigue funcionando, pero **se perdió el enlace** con el resto del país. Es lo que pasa cuando falla el internet de una sucursal. Por eso se puede demostrar que Beni sigue vendiendo.
+   > Porque así se parece más a la realidad: el servidor de Beni sigue funcionando, pero **se perdió el enlace** con el resto del país. Es lo que pasa cuando falla el internet de una sucursal. Con `sudo tailscale down` la laptop de Brayan sale de la VPN de verdad, y se puede demostrar que Beni sigue vendiendo.
 
 2. **¿Qué hace Beni mientras está aislado?**
    > Sigue registrando ventas con `registrar_venta()`, porque tiene localmente sus clientes, su inventario y su copia del catálogo. Lo único que no puede hacer es participar en traspasos ni recibir cambios de precio.
@@ -577,7 +587,59 @@ Hizo las **pruebas de fallo** sobre el nodo más alejado, Beni y Pando, que tien
 
 ---
 
-## 8. Vallejos Aquino Luis Miguel — Transparencia y optimización de consultas
+## 7. Añez Moreno Ana Carolina — Nodo 1 La Paz (nodo central)
+
+### Aporte
+Implementó el **nodo central administrativo**. Creó el **catálogo maestro** de 200 productos y lo **publicó** para que llegue a todos los nodos. También creó el **fragmento vertical financiero** de clientes (límite de crédito, saldo, riesgo y estado), que existe solo en La Paz por seguridad. Además, preparó la bitácora del coordinador 2PC y comprobó que los datos financieros no se pueden consultar desde otro nodo.
+
+### Archivos
+`scripts/02_nodo_central.sql`, `scripts/05_clientes_financiero.sql`
+
+### Demostración (todo es de lectura: lo puede ejecutar con su usuario `ana` desde cualquier laptop de la VPN, o en la de Sergio)
+```powershell
+# Ver que el catálogo maestro tiene 200 productos
+.\demo.ps1 sql lapaz "SELECT count(*) AS productos, count(DISTINCT categoria) AS categorias FROM productos_catalogo;"
+# Ver qué tabla publica La Paz para replicar a los demás nodos
+.\demo.ps1 sql lapaz "SELECT pubname, tablename FROM pg_publication_tables;"
+# Ver los datos financieros: cuántos clientes hay por calificación de riesgo
+.\demo.ps1 sql lapaz "SELECT calificacion_riesgo, count(*) AS clientes, sum(saldo_pendiente) AS saldo_total FROM clientes_financiero GROUP BY 1 ORDER BY 1;"
+# Buscar datos financieros en Beni (DEBE dar error: solo están en La Paz)
+.\demo.ps1 sql beni "SELECT * FROM clientes_financiero LIMIT 1;"
+# Unir datos públicos + financieros del cliente: CLIENTES = FC1 ⋈ FC2
+.\demo.ps1 sql lapaz "SELECT id_cliente, razon_social, departamento_id, limite_credito, estado_credito FROM clientes_completos WHERE departamento_id = 'BE' LIMIT 5;"
+```
+
+### Preguntas
+1. **¿Por qué La Paz es el nodo central y no Santa Cruz, que vende más?**
+   > Lo define el enunciado: La Paz es la **sede administrativa** (auditoría, finanzas, catálogo). Que un nodo venda más no lo hace central; ser central significa tener los datos que **todos consultan o que deben controlarse en un solo lugar**.
+
+2. **¿Qué datos de los clientes están solo en La Paz y por qué?**
+   > Límite de crédito, saldo pendiente, calificación de riesgo y estado del crédito (`clientes_financiero`). Son datos **sensibles**: concentrarlos en un nodo permite controlar quién los ve y auditarlos. Las sucursales solo necesitan nombre, NIT, teléfono y dirección para vender.
+
+3. **¿Cómo se relaciona `clientes_financiero` con los clientes de otros nodos si no hay clave foránea entre servidores?**
+   > Por el mismo `id_cliente`, que es único en todo el país gracias a los rangos de ID por nodo. PostgreSQL no permite claves foráneas entre servidores, así que la relación se reconstruye con un JOIN en la vista `clientes_completos`.
+
+4. **¿Por qué `clientes_completos` usa LEFT JOIN y no JOIN?**
+   > Para no perder clientes. Si un cliente nuevo se registró en una sucursal y todavía no tiene ficha financiera, con JOIN desaparecería del resultado; con LEFT JOIN aparece con los datos financieros vacíos.
+
+5. **¿Cómo se cargaron los datos financieros de clientes que están en otros nodos?**
+   > `05_clientes_financiero.sql` lee los clientes de todo el país con la vista distribuida `clientes_nacionales` y crea una ficha por cliente. Usa `ON CONFLICT DO NOTHING` para que, si se ejecuta dos veces, no duplique datos.
+
+6. **¿Qué es una publicación (`PUBLICATION`)?**
+   > Es la definición, en el nodo que origina los cambios, de **qué tablas se replican**. `pub_catalogo` publica `productos_catalogo`. Cada nodo regional crea una suscripción a esa publicación y recibe los INSERT, UPDATE y DELETE.
+
+7. **¿Qué controles tiene el catálogo para que no entren datos incorrectos?**
+   > `precio_unitario > 0` con un `CHECK`, `codigo_barras` único, y nombre y categoría obligatorios. Como la réplica copia exactamente lo que acepta La Paz, validar en el maestro protege a los 6 nodos.
+
+8. **¿Qué guarda La Paz además de sus propias ventas?**
+   > El catálogo maestro, los datos financieros de **todos** los clientes, la bitácora del coordinador 2PC (`coordinador_2pc_log`), las tablas foráneas y vistas para consultar a los demás nodos, y la marca de configuración del sistema.
+
+9. **Si La Paz se cae, ¿qué deja de funcionar y qué sigue funcionando?**
+   > Siguen funcionando las **ventas en todos los nodos regionales**, porque usan su copia local del catálogo. Dejan de funcionar las consultas nacionales, los cambios de precio, los datos financieros y los traspasos (la bitácora 2PC está en La Paz). Es el punto débil conocido; la mejora es una réplica de respaldo (*standby*) de La Paz.
+
+---
+
+## 8. Candia Garvizu Daniel Esteban — Transparencia y optimización de consultas
 
 ### Aporte
 Implementó la **transparencia de localización** con **postgres_fdw**: La Paz ve las tablas de los otros 5 nodos como tablas foráneas, y sobre ellas están las **vistas distribuidas** (`ventas_nacionales`, `clientes_nacionales`, `inventario_nacional`, etc.). Agregó los `CHECK` en las tablas foráneas para que el optimizador **descarte los nodos que no hacen falta**, y comprobó con `EXPLAIN` el **push-down** del filtro al nodo remoto.
@@ -585,7 +647,7 @@ Implementó la **transparencia de localización** con **postgres_fdw**: La Paz v
 ### Archivos
 `scripts/04_fdw_vistas.sql`
 
-### Demostración
+### Demostración (todo es de lectura sobre La Paz: con su usuario `daniel` desde cualquier laptop de la VPN, o en la de Sergio)
 ```powershell
 # Ver los servidores remotos que conoce La Paz (uno por nodo)
 .\demo.ps1 sql lapaz "SELECT srvname, srvoptions FROM pg_foreign_server ORDER BY 1;"
@@ -627,7 +689,7 @@ Implementó la **transparencia de localización** con **postgres_fdw**: La Paz v
 
 ---
 
-## 9. Villagra Siles Carlos Andres — Coordinador 2PC, recuperación y concurrencia
+## 9. Cruz Rojas Annett Alejandra — Coordinador 2PC, recuperación y concurrencia
 
 ### Aporte
 Programó el **coordinador de transacciones distribuidas** en Python con el **Compromiso en Dos Fases** (2PC) nativo de PostgreSQL. Lo usó para el traspaso de inventario Santa Cruz → Beni. Implementó la **bitácora** de decisiones en La Paz, el comando **`recuperar`** para transacciones "en duda" y la detección de **interbloqueos distribuidos** por tiempo de espera. También probó la **concurrencia** con dos traspasos simultáneos del mismo producto.
@@ -636,6 +698,7 @@ Programó el **coordinador de transacciones distribuidas** en Python con el **Co
 `coordinador/coordinador_2pc.py`, `coordinador/Dockerfile`, tabla `coordinador_2pc_log` en `scripts/02_nodo_central.sql`
 
 ### Demostración
+El 2PC solo lo ejecuta un COORDINADOR o el ADMIN: **Sergio** ejecuta los comandos en su laptop y **Annett** explica cada paso.
 ```powershell
 # Traspaso 2PC: mover 5 unidades del producto 10 de Santa Cruz a Beni
 .\demo.ps1 traspaso SC BE 10 5
@@ -647,19 +710,21 @@ Programó el **coordinador de transacciones distribuidas** en Python con el **Co
 .\demo.ps1 sql beni "SELECT gid, tipo, cantidad, nodo_contraparte FROM traspasos ORDER BY id_traspaso DESC LIMIT 2;"
 ```
 
-Para la recuperación (prueba 11) se usan **dos terminales**:
+Para la recuperación (prueba 11), entre **Sergio** y **Brayan**:
 ```powershell
-# TERMINAL 1 - Traspaso 2PC con pausa ENTRE la fase 1 y la fase 2 (para probar la recuperación)
-docker compose run --rm coordinador traspaso --origen SC --destino BE --producto 20 --cantidad 7 --pausa-commit 15
+# SERGIO - Traspaso 2PC con pausa de 15 s ENTRE la fase 1 y la fase 2
+.\demo.ps1 traspaso SC BE 20 7 0 15
+```
+```bash
+# BRAYAN - Cuando Sergio vea "ambos nodos estan PREPARADOS": cortar su conexión
+sudo tailscale down
+# Ver la transacción en duda guardada en el disco de Beni
+docker exec nodo6_beni psql -U postgres -d bolivia -c "SELECT gid, prepared FROM pg_prepared_xacts;"
+# Volver a conectarse
+sudo tailscale up
 ```
 ```powershell
-# TERMINAL 2 - Cuando aparezca "ambos nodos estan PREPARADOS": cortar la red de Beni
-.\demo.ps1 cortar beni
-# Ver la transacción en duda guardada en el disco de Beni
-.\demo.ps1 sql beni "SELECT gid, prepared FROM pg_prepared_xacts;"
-# Devolver Beni a la red
-.\demo.ps1 reconectar beni
-# Completar las transacciones 2PC que quedaron en duda tras una caída
+# SERGIO - Completar las transacciones 2PC que quedaron en duda tras la caída
 .\demo.ps1 recuperar
 ```
 
@@ -701,4 +766,4 @@ docker compose run --rm coordinador traspaso --origen SC --destino BE --producto
 - **Cada uno presenta su parte en 2 o 3 minutos:** qué hizo (aporte), una demostración corta y una frase de por qué se diseñó así.
 - **Si te preguntan algo de otra área**, responde lo general y di: *"Eso lo implementó mi compañero/a, ¿le permite completar?"*. Muestra trabajo en equipo.
 - **Conozcan las ideas centrales de todo el proyecto** (fragmentación, replicación, 2PC, transparencia). Para eso está [PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md); este documento es para profundizar en la parte de cada uno.
-- **Si un comando falla en vivo**, mantén la calma: `.\demo.ps1 reconectar <nodo>` y `.\demo.ps1 estado` arreglan casi todo. Explica qué debería salir y por qué.
+- **Si un comando falla en vivo**, mantén la calma: revisa que Tailscale esté conectado, `.\demo.ps1 red-verificar` dice qué falta, y `.\demo.ps1 encender <tu nodo>` (o `.\demo.ps1 reconectar <tu nodo>` si lo cortaste) arreglan casi todo. Explica qué debería salir y por qué.

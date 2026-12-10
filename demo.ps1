@@ -586,9 +586,11 @@ SELECT count(*) AS ventas_en_este_nodo, max(fecha_hora) AS ultima_venta FROM ven
     }
 
     "traspaso" {
-        if ($Args2.Count -lt 4) { Write-Host "Uso: .\demo.ps1 traspaso SC BE 10 5 [pausa_segundos]"; exit 1 }
+        if ($Args2.Count -lt 4) { Write-Host "Uso: .\demo.ps1 traspaso SC BE 10 5 [pausa_segundos] [pausa_entre_fases]"; exit 1 }
         $extra = @()
-        if ($Args2.Count -ge 5) { $extra = @("--pausa", $Args2[4]) }
+        if ($Args2.Count -ge 5 -and [int]$Args2[4] -gt 0) { $extra += @("--pausa", $Args2[4]) }
+        # Pausa entre la fase 1 (PREPARE) y la fase 2 (COMMIT): para la prueba de recuperacion
+        if ($Args2.Count -ge 6 -and [int]$Args2[5] -gt 0) { $extra += @("--pausa-commit", $Args2[5]) }
         $ce = Get-EnvCoordinador
         docker compose --progress quiet run --rm @ce coordinador traspaso --origen $Args2[0] --destino $Args2[1] `
             --producto $Args2[2] --cantidad $Args2[3] @extra
