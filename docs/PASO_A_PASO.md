@@ -89,12 +89,12 @@ Solo entran los **trabajadores registrados** en el nodo central (La Paz, tabla `
 |---|---|---|---|---|
 | `sergio` | Estaca Paco Sergio | **ADMIN** | **Central**: La Paz + página web. Enciende y apaga **todos** los nodos | `bolivia2026` |
 | `angelica` | Aguilera Malale Angelica Alejandra | OPERADOR | 5 - Oruro y Potosí | `bolivia2026` |
-| `ana` | Añez Moreno Ana Carolina | OPERADOR | 2 - Santa Cruz | `bolivia2026` |
+| `ana` | Añez Moreno Ana Carolina | OPERADOR | 2 - Santa Cruz (junto con Carlos) | `bolivia2026` |
 | `daniel` | Candia Garvizu Daniel Esteban | OPERADOR | 3 - Cochabamba | `bolivia2026` |
 | `annett` | Cruz Rojas Annett Alejandra | OPERADOR | 4 - Tarija y Chuquisaca (junto con Roberto) | `bolivia2026` |
 | `brayan` | Lopez Rodriguez Brayan | OPERADOR | 6 - Beni y Pando | `bolivia2026` |
 | `roberto` | Torrez Escalante Roberto | OPERADOR | 4 - Tarija y Chuquisaca | `bolivia2026` |
-| `carlos` | Villagra Siles Carlos Andres | COORDINADOR | Traspasos 2PC | `bolivia2026` |
+| `carlos` | Villagra Siles Carlos Andres | OPERADOR | 2 - Santa Cruz | `bolivia2026` |
 | `luis` | Vallejos Aquino Luis Miguel | ANALISTA | Consultas y auditoría | `bolivia2026` |
 | `admin` | Administrador del sistema | ADMIN | Respaldo | `admin123` |
 
@@ -133,12 +133,12 @@ Cada integrante corre **su nodo en su propia laptop**, y todas se conectan por u
 | Laptop | Integrante | Nodo que corre | Usuario |
 |---|---|---|---|
 | 1 (**central**) | Sergio | La Paz + página web | `sergio` (ADMIN) |
-| 2 | Ana Carolina | Santa Cruz | `ana` |
+| 2 | Villagra Siles Carlos Andres | Santa Cruz | `carlos` |
 | 3 | Daniel | Cochabamba | `daniel` |
 | 4 | Torrez Escalante Roberto | Tarija y Chuquisaca | `roberto` |
 | 5 | Aguilera Malale Angelica Alejandra | Oruro y Potosí | `angelica` |
 | 6 | Lopez Rodriguez Brayan | Beni y Pando | `brayan` |
-| 7, 8, 9 | Annett, Carlos, Luis | Sin nodo propio: entran desde su laptop con su usuario | `annett`, `carlos`, `luis` |
+| 7, 8, 9 | Annett, Ana Carolina, Luis | Sin nodo propio: entran desde su laptop con su usuario | `annett`, `ana`, `luis` |
 
 > Si hay menos laptops, una puede correr varios nodos: `.\demo.ps1 red-nodo tarija oruro` (en `red.env` esos nodos llevan la misma IP).
 
@@ -827,15 +827,15 @@ Con las laptops conectadas por VPN, los pasos de caída se pueden hacer de verda
 | Autonomía local | Brayan (sin red) | `.\demo.ps1 venta beni` | Beni sigue vendiendo en su laptop |
 | Consistencia eventual | Sergio | `.\demo.ps1 catalogo 10 5.00`, luego Brayan reconecta Tailscale | Beni recibe el precio y su réplica vuelve a "al dia" |
 | Base de datos apagada | Sergio | `.\demo.ps1 apagar beni` y luego `.\demo.ps1 encender beni` | Beni en **ámbar BD APAGADA** y luego verde |
-| 2PC entre tres laptops | Carlos | `.\demo.ps1 traspaso SC BE 10 5` | Coordinador, Santa Cruz y Beni en laptops distintas |
-| Caída a mitad del 2PC | Carlos + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan desconecta Tailscale | ROLLBACK automático en Santa Cruz |
+| 2PC entre tres laptops | Sergio | `.\demo.ps1 traspaso SC BE 10 5` | Coordinador, Santa Cruz y Beni en laptops distintas |
+| Caída a mitad del 2PC | Sergio + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan desconecta Tailscale | ROLLBACK automático en Santa Cruz |
 
 ### Guion corto de acceso y página web (2 minutos)
 1. *"No entra cualquiera."* → `.\demo.ps1 login intruso` → `ACCESO DENEGADO: Usuario no registrado`.
 2. *"Cada trabajador tiene un rol."* → `.\demo.ps1 login ana` → `.\demo.ps1 apagar beni` → `PERMISO DENEGADO`.
 3. *"La central controla todos los nodos."* → `.\demo.ps1 login sergio` → `.\demo.ps1 apagar beni` → en la página, Beni en ámbar → `.\demo.ps1 encender beni` → verde.
 4. *"Todo queda auditado en el nodo central."* → bitácora en la página web.
-5. *"La transacción distribuida sigue siendo atómica."* → como `carlos`, traspaso con *Simular caída del destino* → `TRASPASO ABORTADO`.
+5. *"La transacción distribuida sigue siendo atómica."* → como `sergio`, traspaso con *Simular caída del destino* → `TRASPASO ABORTADO`.
 
 ---
 
