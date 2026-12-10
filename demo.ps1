@@ -99,13 +99,25 @@ if (Test-Path $ARCHIVO_RED) {
 }
 $script:LOCALES = $null
 
+function Get-LocalesTodos {
+    # Todos los contenedores de nodos que existen en ESTA computadora (tambien los de pruebas viejas)
+    return @(docker ps -a --format "{{.Names}}" 2>$null | Where-Object { $NUM.ContainsKey($_) })
+}
+
 function Get-Locales {
-    # Nodos cuyo contenedor existe en ESTA computadora (encendido o apagado)
+    # Nodos que corren en ESTA computadora (encendidos o apagados)
     if ($null -eq $script:LOCALES) {
-        $todos = @(docker ps -a --format "{{.Names}}" 2>$null | Where-Object { $NUM.ContainsKey($_) })
+        $todos = Get-LocalesTodos
         # DEMO_REMOTOS (solo para probar el modo red en una PC): trata esos nodos como si estuvieran en otra
         $fuera = @(); if ($env:DEMO_REMOTOS) { $fuera = $env:DEMO_REMOTOS -split ',' | ForEach-Object { Get-Contenedor $_.Trim() } }
-        $script:LOCALES = @($todos | Where-Object { $fuera -notcontains $_ })
+        # MODO RED: si red.env pone un nodo en OTRA computadora, se ignora el contenedor viejo que haya quedado aqui
+        # (por ejemplo una La Paz de una prueba local, que si no se usaria en vez de la central)
+        # Solo con la VPN conectada: sin ella esta PC no ve su propia IP de red.env y no hay como decidir
+        $mias = @(Get-MisIps) + @("127.0.0.1", "localhost")
+        $vpn = @($mias | Where-Object { $_ -like "100.*" -or $_ -like "26.*" }).Count -gt 0
+        $ajenos = @()
+        if ($vpn) { $ajenos = @($todos | Where-Object { $RED.ContainsKey($NUM[$_]) -and $mias -notcontains $RED[$NUM[$_]] }) }
+        $script:LOCALES = @($todos | Where-Object { $fuera -notcontains $_ -and $ajenos -notcontains $_ })
     }
     return $script:LOCALES
 }
@@ -970,8 +982,8 @@ cat /tmp/monitor_*
             }
         }
         # 5) Contenedores de prueba que no le tocan (por ejemplo una La Paz propia)
-        $sobran = @(Get-Locales | Where-Object { $misNodos -notcontains $NUM[$_] })
-        Show-Chequeo ($sobran.Count -eq 0) "Sin nodos de prueba que no te tocan" "Tienes $($sobran -join ', '). Borralos con: docker compose down -v   (y luego enciende solo el tuyo)"
+        $sobran = @(Get-LocalesTodos | Where-Object { $misNodos -notcontains $NUM[$_] })
+        Show-Chequeo ($sobran.Count -eq 0) "Sin nodos de prueba que no te tocan" "Tienes $($sobran -join ', ') de una prueba vieja. Borralos (solo esos, no toca tu nodo): docker rm -f $($sobran -join ' ')"
         # 6) Firewall (solo si corre nodos)
         if ($misNodos.Count -gt 0) {
             $fw = [bool](Get-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -ErrorAction SilentlyContinue)
