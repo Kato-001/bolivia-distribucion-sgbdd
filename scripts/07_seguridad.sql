@@ -42,7 +42,7 @@ INSERT INTO trabajadores (usuario, nombre, clave_hash, rol, nodo_id) VALUES
   ('annett',   'Cruz Rojas Annett Alejandra',        crypt('bolivia2026', gen_salt('bf')), 'OPERADOR',    4),
   ('brayan',   'Lopez Rodriguez Brayan',             crypt('bolivia2026', gen_salt('bf')), 'OPERADOR',    6),
   ('roberto',  'Torrez Escalante Roberto',           crypt('bolivia2026', gen_salt('bf')), 'OPERADOR',    4),
-  ('luis',     'Vallejos Aquino Luis Miguel',        crypt('bolivia2026', gen_salt('bf')), 'ANALISTA',    NULL),
+  ('luis',     'Vallejos Aquino Luis Miguel',        crypt('bolivia2026', gen_salt('bf')), 'OPERADOR',    3),
   ('carlos',   'Villagra Siles Carlos Andres',       crypt('bolivia2026', gen_salt('bf')), 'OPERADOR',    2)
 ON CONFLICT (usuario) DO NOTHING;
 

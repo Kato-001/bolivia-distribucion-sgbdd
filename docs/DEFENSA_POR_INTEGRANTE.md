@@ -30,7 +30,7 @@ Cuando un comando pide **Usuario** y **Clave**, se escribe el **usuario de traba
 | Añez Moreno Ana Carolina | `ana` | `bolivia2026` | OPERADOR | 2 Santa Cruz (cuando se conecte) | — |
 | Candia Garvizu Daniel Esteban | `daniel` | `bolivia2026` | OPERADOR | 3 Cochabamba (cuando se conecte) | `.\demo.ps1 red-nodo cochabamba` |
 | Cruz Rojas Annett Alejandra | `annett` | `bolivia2026` | OPERADOR | 4 Tarija (comparte con Roberto) | — |
-| Vallejos Aquino Luis Miguel | `luis` | `bolivia2026` | ANALISTA | Sin nodo: solo consulta | — |
+| Vallejos Aquino Luis Miguel | `luis` | `bolivia2026` | OPERADOR | 3 Cochabamba (corre en la laptop de Sergio; Luis lo maneja por la VPN) | No hace falta: `.\demo.ps1 encender cochabamba` |
 
 > El **nodo en red** es la laptop donde corre cada base de datos. El **área** de cada uno (más abajo) es el tema que explica en la defensa; pueden no coincidir.
 
