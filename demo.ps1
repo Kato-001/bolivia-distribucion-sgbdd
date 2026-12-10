@@ -28,6 +28,7 @@
   .\demo.ps1 monitor [producto]           PANEL EN VIVO: que nodos estan en linea o caidos (Ctrl+C para salir)
 
   MODO RED (cada nodo en una computadora distinta, ver docs/PASO_A_PASO.md):
+  .\demo.ps1 red-verificar                Revisa que ESTA computadora este lista (red.env, Tailscale, firewall...)
   .\demo.ps1 red-ip                       Muestra la IP de esta computadora (para red.env)
   .\demo.ps1 red-firewall                 (Como administrador, una vez) Abre los puertos 5431-5436
   .\demo.ps1 red-nodo <nodo> [nodo...]    Enciende SOLO los nodos que corren en esta computadora
@@ -912,6 +913,64 @@ cat /tmp/monitor_*
             Write-Host " Se actualiza cada 3 segundos. Ctrl+C para salir." -ForegroundColor DarkGray
             Start-Sleep -Seconds 3
         }
+    }
+
+    "red-verificar" {
+        # Revisa, paso a paso, que ESTA computadora este lista para el modo red y dice como arreglar lo que falte
+        Write-Titulo "Verificacion de esta computadora para el MODO RED"
+        $script:fallas = 0
+        function Show-Chequeo([bool]$bien, [string]$texto, [string]$arreglo) {
+            if ($bien) { Write-Host "  [OK]    $texto" -ForegroundColor Green }
+            else { $script:fallas++; Write-Host "  [FALTA] $texto" -ForegroundColor Red
+                   if ($arreglo) { Write-Host "          -> $arreglo" -ForegroundColor Yellow } }
+        }
+        Show-Chequeo $true "Docker Desktop encendido" ""
+        # 1) red.env
+        $hayRed = Test-Path $ARCHIVO_RED
+        $raros = @(Get-ChildItem $PSScriptRoot -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(red|nodo).*\.(env|txt)' -and $_.Name -notin @("red.env", "red.env.ejemplo") } | ForEach-Object { $_.Name })
+        $arr = "Crea red.env en esta carpeta (ver docs/DEFENSA_POR_INTEGRANTE.md, 'Crear red.env')"
+        if ($raros.Count -gt 0) { $arr += ". Tienes '$($raros -join "', '")': el nombre debe ser EXACTAMENTE red.env" }
+        Show-Chequeo $hayRed "Archivo red.env en la carpeta del proyecto" $arr
+        Show-Chequeo ($RED.ContainsKey(1)) "red.env tiene la IP de La Paz (NODO1_HOST)" "Usa el red.env del grupo (el de Sergio), no el de ejemplo"
+        # 2) Tailscale
+        $tsExe = "C:\Program Files\Tailscale\tailscale.exe"
+        $tsIp = $null
+        if (Test-Path $tsExe) { $tsIp = (& $tsExe ip -4 2>$null | Select-Object -First 1) }
+        Show-Chequeo ([bool]$tsIp) "Tailscale conectado (IP $tsIp)" "Abre Tailscale y unete a la red del grupo con la llave (tailscale up --auth-key=...)"
+        # 3) Que nodos le tocan a esta computadora segun red.env
+        $mias = @(Get-MisIps)
+        $misNodos = @($RED.Keys | Where-Object { $mias -contains $RED[$_] } | Sort-Object)
+        if ($misNodos.Count -gt 0) { Write-Host "  [INFO]  Segun red.env, en esta computadora van: $(($misNodos | ForEach-Object { $NOMBRE[$_] }) -join ', ')" -ForegroundColor Cyan }
+        elseif ($hayRed) { Write-Host "  [INFO]  Ningun nodo de red.env tiene la IP de esta computadora (no corre nodos, solo consulta)" -ForegroundColor Cyan }
+        # 4) Llegar a La Paz (la central verifica usuario y clave)
+        if ($RED.ContainsKey(1) -and $misNodos -notcontains 1) {
+            $tcp = Test-NetConnection $RED[1] -Port 5431 -WarningAction SilentlyContinue -InformationLevel Quiet
+            Show-Chequeo $tcp "Esta computadora llega a La Paz ($($RED[1]):5431)" "Revisa que Tailscale diga Connected aqui y en la laptop de Sergio, y que Sergio tenga La Paz encendida"
+            if ($tcp) {
+                $r = docker run --rm postgres:16 pg_isready -h $RED[1] -p 5431 -t 5 2>&1
+                Show-Chequeo ($LASTEXITCODE -eq 0) "Docker de esta computadora llega a La Paz" "Reinicia Docker Desktop (clic derecho en la ballena > Restart) y vuelve a verificar"
+            }
+        }
+        # 5) Contenedores de prueba que no le tocan (por ejemplo una La Paz propia)
+        $sobran = @(Get-Locales | Where-Object { $misNodos -notcontains $NUM[$_] })
+        Show-Chequeo ($sobran.Count -eq 0) "Sin nodos de prueba que no te tocan" "Tienes $($sobran -join ', '). Borralos con: docker compose down -v   (y luego enciende solo el tuyo)"
+        # 6) Firewall (solo si corre nodos)
+        if ($misNodos.Count -gt 0) {
+            $fw = [bool](Get-NetFirewallRule -DisplayName "BoliviaDistribucion nodos" -ErrorAction SilentlyContinue)
+            Show-Chequeo $fw "Firewall abierto para los nodos" "PowerShell COMO ADMINISTRADOR en esta carpeta: .\demo.ps1 red-firewall"
+            # 7) Puertos ocupados por un PostgreSQL instalado en Windows
+            $pgWin = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Where-Object Status -eq "Running")
+            Show-Chequeo ($pgWin.Count -eq 0) "Sin PostgreSQL de Windows ocupando puertos" "Detener el servicio $($pgWin.Name -join ', '): Servicios de Windows > clic derecho > Detener (y Tipo de inicio: Manual)"
+            # 8) Sus nodos encendidos
+            foreach ($n in $misNodos) {
+                $c = $NODOS.Values | Where-Object { $NUM[$_] -eq $n }
+                $sano = (docker inspect -f "{{.State.Health.Status}}" $c 2>$null) -eq "healthy"
+                Show-Chequeo $sano "$($NOMBRE[$n]) encendido en esta computadora" "Enciendelo: .\demo.ps1 red-nodo $(($NODOS.Keys | Where-Object { $NODOS[$_] -eq $c }))   (la primera vez)  o  .\demo.ps1 encender ..."
+            }
+        }
+        Write-Host ""
+        if ($script:fallas -eq 0) { Write-Host "TODO LISTO en esta computadora." -ForegroundColor Green }
+        else { Write-Host "Faltan $($script:fallas) cosas: arreglalas en orden (de arriba hacia abajo) y vuelve a ejecutar .\demo.ps1 red-verificar" -ForegroundColor Yellow }
     }
 
     "red-ip" {

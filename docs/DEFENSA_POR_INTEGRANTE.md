@@ -37,9 +37,75 @@ Cuando un comando pide **Usuario** y **Clave**, se escribe el **usuario de traba
 ### Orden para que todo funcione
 
 1. **Sergio** enciende primero: Docker Desktop abierto, Tailscale *Connected*, `.\demo.ps1 red-nodo lapaz cochabamba` y `.\demo.ps1 panel`.
-2. **Cada compañero**: Docker Desktop abierto, Tailscale *Connected*, `git pull`, el `red.env` del grupo en la carpeta del proyecto, y su comando de la tabla (la primera vez). La página de Sergio lo pone en 🟢.
+2. **Cada compañero**: Docker Desktop abierto, Tailscale *Connected*, `git pull`, **crear `red.env`** (abajo), **`.\demo.ps1 red-verificar`** hasta que diga *TODO LISTO*, y su comando de la tabla (la primera vez). La página de Sergio lo pone en 🟢.
 3. **Sergio**, cuando las bases de datos estén en verde, **una sola vez**: `.\demo.ps1 red-configurar` → **SISTEMA DISTRIBUIDO LISTO**.
 4. **Los días siguientes** ya no hace falta `red-nodo`: Sergio enciende todo con `.\demo.ps1 encender todos`, o cada uno el suyo con `.\demo.ps1 encender <su nodo>`.
+
+### Crear `red.env` (copiar y pegar, una sola vez)
+
+`red.env` **no viene con `git pull`** (no se sube a GitHub porque tiene las IP del grupo). Por eso a Brayan le funcionaba y a los demás les salía que falta: cada uno tiene que crearlo. El nombre debe ser **exactamente `red.env`**: no `nodo.env`, ni `red.env.txt`, ni `red (1).env`.
+
+**Windows:** abrir PowerShell **dentro de la carpeta del proyecto** y pegar todo este bloque de una vez:
+```powershell
+# Crea el archivo red.env del grupo en la carpeta del proyecto
+@"
+NODO1_HOST=100.92.35.125    # Nodo 1 - La Paz (central)  | Estaca Paco Sergio
+NODO2_HOST=100.83.45.102    # Nodo 2 - Santa Cruz         | Villagra Siles Carlos Andres
+NODO3_HOST=100.92.35.125    # Nodo 3 - Cochabamba         | Estaca Paco Sergio
+NODO4_HOST=100.70.27.46     # Nodo 4 - Tarija y Chuquisaca | Torrez Escalante Roberto
+NODO5_HOST=100.75.181.94    # Nodo 5 - Oruro y Potosi      | Aguilera Malale Angelica Alejandra
+NODO6_HOST=100.105.73.7     # Nodo 6 - Beni y Pando        | Lopez Rodriguez Brayan
+"@ | Set-Content red.env -Encoding UTF8
+# Comprobar que quedo bien (deben salir las 6 lineas)
+Get-Content red.env
+```
+
+**Linux (Brayan):** en la carpeta del proyecto:
+```bash
+cat > red.env <<'FIN'
+NODO1_HOST=100.92.35.125    # Nodo 1 - La Paz (central)  | Estaca Paco Sergio
+NODO2_HOST=100.83.45.102    # Nodo 2 - Santa Cruz         | Villagra Siles Carlos Andres
+NODO3_HOST=100.92.35.125    # Nodo 3 - Cochabamba         | Estaca Paco Sergio
+NODO4_HOST=100.70.27.46     # Nodo 4 - Tarija y Chuquisaca | Torrez Escalante Roberto
+NODO5_HOST=100.75.181.94    # Nodo 5 - Oruro y Potosi      | Aguilera Malale Angelica Alejandra
+NODO6_HOST=100.105.73.7     # Nodo 6 - Beni y Pando        | Lopez Rodriguez Brayan
+FIN
+```
+
+> Si alguien cambia de laptop o se une un compañero nuevo, Sergio actualiza estas líneas aquí y todos vuelven a pegar el bloque.
+
+### Verificar antes de empezar (para que no dé error)
+
+Cada uno, en su laptop, dentro de la carpeta del proyecto:
+```powershell
+# Revisa todo lo necesario y dice que falta y como arreglarlo
+.\demo.ps1 red-verificar
+```
+Debe terminar con **`TODO LISTO en esta computadora.`** Si sale `[FALTA]`, se arregla lo que dice la flecha `->`, **de arriba hacia abajo**, y se vuelve a ejecutar.
+
+| Lo que revisa | Si falta | Cómo se arregla |
+|---|---|---|
+| Docker Desktop encendido | `Docker Desktop no esta encendido` | Abrir Docker Desktop y esperar *Engine running* |
+| `red.env` en la carpeta | `[FALTA] Archivo red.env` | Pegar el bloque de arriba (*Crear red.env*) |
+| Tailscale conectado | `[FALTA] Tailscale conectado` | Abrir Tailscale; si no está en la red del grupo: `tailscale up --auth-key=...` |
+| Llega a La Paz | `[FALTA] Esta computadora llega a La Paz` | Sergio con La Paz encendida y Tailscale *Connected* en las dos laptops |
+| Docker llega a La Paz | `[FALTA] Docker ... llega a La Paz` | Reiniciar Docker Desktop (clic derecho en la ballena → **Restart**) |
+| Sin nodos de prueba | `[FALTA] Sin nodos de prueba` | `docker compose down -v` (borra la prueba de una sola PC) |
+| Firewall | `[FALTA] Firewall abierto` | PowerShell **como administrador**: `.\demo.ps1 red-firewall` |
+| PostgreSQL de Windows | `[FALTA] Sin PostgreSQL de Windows` | Servicios de Windows → `postgresql-x64-...` → **Detener** (Tipo de inicio: Manual) |
+| Su nodo encendido | `[FALTA] Nodo ... encendido` | La primera vez `.\demo.ps1 red-nodo <su nodo>`; después `.\demo.ps1 encender <su nodo>` |
+
+### Lista de cada integrante (en orden)
+
+| Integrante | 1. Crear `red.env` | 2. Verificar | 3. Encender (1.ª vez) | 4. Usuario / clave | 5. Primera prueba |
+|---|---|---|---|---|---|
+| Estaca Paco Sergio | Ya lo tiene | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo lapaz cochabamba` y `.\demo.ps1 panel` | `sergio` / `bolivia2026` | `.\demo.ps1 sql lapaz "SELECT count(*) FROM trabajadores;"` |
+| Villagra Siles Carlos Andres | Bloque de arriba | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo santacruz` | `carlos` / `bolivia2026` | `.\demo.ps1 sql santacruz "SELECT count(*) FROM ventas;"` |
+| Torrez Escalante Roberto | Bloque de arriba | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo tarija` | `roberto` / `bolivia2026` | `.\demo.ps1 sql tarija "SELECT count(*) FROM ventas;"` |
+| Aguilera Malale Angelica Alejandra | Bloque de arriba | `.\demo.ps1 red-verificar` | `.\demo.ps1 red-nodo oruro` | `angelica` / `bolivia2026` | `.\demo.ps1 sql oruro "SELECT count(*) FROM ventas;"` |
+| Lopez Rodriguez Brayan (Linux) | Bloque de Linux | `docker ps` (debe salir solo `nodo6_beni` y `bolivia_panel`) | `docker compose up -d nodo6_beni` y `NODO1_HOST=100.92.35.125 NODO1_PORT=5431 docker compose up -d panel` | `brayan` / `bolivia2026` | `docker exec nodo6_beni psql -U postgres -d bolivia -c "SELECT count(*) FROM ventas;"` |
+
+> Antes de `red-configurar` las ventas salen en **0**: es normal. Cuando Sergio ejecuta `red-configurar`, cada nodo recibe sus datos (Santa Cruz 15.000, Tarija 6.000, Oruro 5.000, Beni 3.000...).
 
 ### Primeras pruebas (cada uno en su laptop, con su nodo)
 
