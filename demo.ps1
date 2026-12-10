@@ -488,9 +488,15 @@ switch ($cmd) {
         Write-Titulo "$(if ($cmd -eq 'encender') { 'Encendiendo' } else { 'Apagando' }): $($conts -join ', ')"
         $clave = $null
         $ok = 0
+        $misIps = Get-MisIps
+        $localNuevo = $false
         foreach ($c in $conts) {
             $n = $NUM[$c]
-            if (Test-Local $c) {
+            # Es de esta computadora si su contenedor existe aqui, o si red.env le pone una IP de esta PC
+            # (por ejemplo despues de "docker compose down -v", cuando el contenedor ya no existe)
+            $esMio = (Test-Local $c) -or ($RED.ContainsKey($n) -and $misIps -contains $RED[$n] -and -not $env:DEMO_REMOTOS)
+            if ($esMio -and -not (Test-Local $c)) { $localNuevo = $true }
+            if ($esMio) {
                 if ($cmd -eq "encender") {
                     docker compose --progress quiet up -d $c *> $null
                     $rc = $LASTEXITCODE
@@ -516,6 +522,10 @@ switch ($cmd) {
             }
         }
         if ($cmd -eq "encender") { Write-Auditoria $texto }   # La Paz ya esta encendida
+        # En modo red el panel de esta PC debe quedar encendido: por el la central controla este nodo
+        if ($cmd -eq "encender" -and $RED.Count -gt 0 -and ($localNuevo -or -not (docker ps -q -f "name=^bolivia_panel$" 2>$null))) {
+            if (Start-Panel) { Write-Host "Panel de esta computadora encendido (puerto 8080): la central ya puede encender/apagar tu nodo." -ForegroundColor DarkGray }
+        }
         Write-Host ""
         $color = if ($ok -eq $conts.Count) { "Green" } else { "Yellow" }
         Write-Host "$ok de $($conts.Count) nodos $($verbo.ToLower()). Miralo en la pagina (.\demo.ps1 panel) o en .\demo.ps1 monitor" -ForegroundColor $color
