@@ -204,7 +204,7 @@ docker compose start nodo6_beni
 ```powershell
 # Cada uno: apagar SU nodo -> en la pagina pasa a ambar (BD APAGADA)
 .\demo.ps1 apagar tarija
-# Con el nodo apagado, su consulta DEBE dar error (no hay base de datos)
+# Con el nodo apagado, su consulta DEBE mostrar "SERVIDOR CAIDO" (no hay base de datos)
 .\demo.ps1 sql tarija "SELECT count(*) FROM ventas;"
 # Encenderlo otra vez -> en la pagina vuelve a verde y la consulta funciona
 .\demo.ps1 encender tarija

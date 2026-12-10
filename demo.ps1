@@ -570,6 +570,28 @@ switch ($cmd) {
         $q = ($Args2[1..($Args2.Count - 1)] -join " ")
         Write-Host "[$c] SQL> $q" -ForegroundColor DarkGray
         Invoke-Sql $c $q
+        if ($LASTEXITCODE -ne 0) {
+            # La consulta fallo: se revisa si es porque el servidor de ese nodo esta caido
+            $n = $NUM[$c]
+            if (Test-Local $c) {
+                $vivo = (docker inspect -f "{{.State.Running}}" $c 2>$null) -eq "true"
+                $donde = "esta computadora"
+            } else {
+                $d = Get-Direccion $c; $donde = "$($d[0]):$($d[1])"
+                $tcp = New-Object Net.Sockets.TcpClient
+                try { $vivo = $tcp.ConnectAsync($d[0], [int]$d[1]).Wait(3000) -and $tcp.Connected } catch { $vivo = $false } finally { $tcp.Close() }
+            }
+            if (-not $vivo) {
+                Write-Host ""
+                Write-Host "  ************************************************************" -ForegroundColor Red
+                Write-Host "   SERVIDOR CAIDO: $($NOMBRE[$n]) no responde ($donde)" -ForegroundColor Red
+                Write-Host "   El servidor esta apagado o sin conexion a la red." -ForegroundColor Red
+                Write-Host "   Sus datos no estan disponibles hasta que vuelva." -ForegroundColor Red
+                Write-Host "  ************************************************************" -ForegroundColor Red
+                Write-Auditoria ("consulta a nodo caido: " + $Args2[0]) "INFO" "servidor no responde"
+            }
+            exit 1
+        }
     }
 
     "cortar" {
