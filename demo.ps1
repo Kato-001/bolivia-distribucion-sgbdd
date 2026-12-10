@@ -465,7 +465,13 @@ switch ($cmd) {
             if (-not (Request-Login $env:DEMO_USUARIO $env:DEMO_CLAVE "login para: $texto")) { exit 1 }
         }
         $s = Get-Sesion
-        # 2) Permisos
+        # 2) Permisos (el rol se vuelve a leer de La Paz: la sesion guardada puede ser de antes de un cambio de rol)
+        $q = "SELECT rol || '|' || COALESCE(nodo_id::text,'') FROM trabajadores WHERE usuario = $(ConvertTo-Literal $s.usuario)"
+        $act = "$(Invoke-Sql 'nodo1_lapaz' $q -Valor 2>$null)".Trim()
+        if ($act -match '^([A-Z]+)\|(\d*)$') {
+            $s.rol = $Matches[1]; $s.nodo = if ($Matches[2]) { [int]$Matches[2] } else { $null }
+            $s | ConvertTo-Json | Set-Content -Path $ARCHIVO_SESION -Encoding UTF8
+        }
         $ajenos = @($conts | Where-Object { $s.rol -ne "ADMIN" -and -not ($s.rol -eq "OPERADOR" -and $NUM[$_] -eq [int]$s.nodo) })
         if ($ajenos.Count -gt 0) {
             $propio = if ($s.rol -eq "OPERADOR") { " Solo puede con su nodo: $($NOMBRE[[int]$s.nodo])." } else { "" }
