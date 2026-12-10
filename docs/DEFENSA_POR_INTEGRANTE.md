@@ -14,6 +14,117 @@ Cada integrante tiene **un área del proyecto** de la que es responsable. Para c
 
 ---
 
+## Conexión en red: usuario, clave y pruebas de cada integrante
+
+Cuando un comando pide **Usuario** y **Clave**, se escribe el **usuario de trabajador** de la tabla de abajo (su nombre en minúsculas) y la clave **`bolivia2026`**. La clave no se ve mientras se escribe: es normal, se escribe y se presiona Enter. Ese usuario lo verifica La Paz (laptop de Sergio), así que **la laptop de Sergio y su Tailscale tienen que estar encendidos**.
+
+> No es la clave de PostgreSQL (`bolivia123`): esa la usa el sistema por dentro. Son claves de laboratorio, las mismas del registro inicial (`scripts/07_seguridad.sql`).
+
+| Integrante | Usuario | Clave | Rol | Nodo que maneja en red | Encender su nodo (la primera vez) |
+|---|---|---|---|---|---|
+| Estaca Paco Sergio | `sergio` | `bolivia2026` | **ADMIN (central)** | 1 La Paz (+ los que falten) | `.\demo.ps1 red-nodo lapaz cochabamba` |
+| Villagra Siles Carlos Andres | `carlos` | `bolivia2026` | OPERADOR | 2 Santa Cruz | `.\demo.ps1 red-nodo santacruz` |
+| Torrez Escalante Roberto | `roberto` | `bolivia2026` | OPERADOR | 4 Tarija y Chuquisaca | `.\demo.ps1 red-nodo tarija` |
+| Aguilera Malale Angelica Alejandra | `angelica` | `bolivia2026` | OPERADOR | 5 Oruro y Potosí | `.\demo.ps1 red-nodo oruro` |
+| Lopez Rodriguez Brayan | `brayan` | `bolivia2026` | OPERADOR | 6 Beni y Pando | `.\demo.ps1 red-nodo beni` (en Linux: `docker compose up -d nodo6_beni`) |
+| Añez Moreno Ana Carolina | `ana` | `bolivia2026` | OPERADOR | 2 Santa Cruz (cuando se conecte) | — |
+| Candia Garvizu Daniel Esteban | `daniel` | `bolivia2026` | OPERADOR | 3 Cochabamba (cuando se conecte) | `.\demo.ps1 red-nodo cochabamba` |
+| Cruz Rojas Annett Alejandra | `annett` | `bolivia2026` | OPERADOR | 4 Tarija (comparte con Roberto) | — |
+| Vallejos Aquino Luis Miguel | `luis` | `bolivia2026` | ANALISTA | Sin nodo: solo consulta | — |
+
+> El **nodo en red** es la laptop donde corre cada base de datos. El **área** de cada uno (más abajo) es el tema que explica en la defensa; pueden no coincidir.
+
+### Orden para que todo funcione
+
+1. **Sergio** enciende primero: Docker Desktop abierto, Tailscale *Connected*, `.\demo.ps1 red-nodo lapaz cochabamba` y `.\demo.ps1 panel`.
+2. **Cada compañero**: Docker Desktop abierto, Tailscale *Connected*, `git pull`, el `red.env` del grupo en la carpeta del proyecto, y su comando de la tabla (la primera vez). La página de Sergio lo pone en 🟢.
+3. **Sergio**, cuando las bases de datos estén en verde, **una sola vez**: `.\demo.ps1 red-configurar` → **SISTEMA DISTRIBUIDO LISTO**.
+4. **Los días siguientes** ya no hace falta `red-nodo`: Sergio enciende todo con `.\demo.ps1 encender todos`, o cada uno el suyo con `.\demo.ps1 encender <su nodo>`.
+
+### Primeras pruebas (cada uno en su laptop, con su nodo)
+
+El ejemplo es de **Roberto (Tarija)**. Cada uno cambia `tarija` por **su** nodo (`santacruz`, `oruro`, `beni`...) y `TJ` por su departamento (`SC`, `OR`, `BE`...).
+
+```powershell
+# 1) Iniciar sesion con su usuario (pide Usuario y Clave: roberto / bolivia2026); dura 8 horas
+.\demo.ps1 login
+# Ver con que usuario y rol esta
+.\demo.ps1 quien
+
+# 2) VER lo que tiene su base de datos
+# Contar las ventas de su nodo
+.\demo.ps1 sql tarija "SELECT count(*) AS ventas FROM ventas;"
+# Ventas por departamento (solo aparecen los de su nodo: fragmentacion horizontal)
+.\demo.ps1 sql tarija "SELECT departamento_id, count(*), sum(total_bs) FROM ventas GROUP BY 1;"
+# Las 5 ventas mas recientes
+.\demo.ps1 sql tarija "SELECT id_venta, fecha_hora, departamento_id, total_bs FROM ventas ORDER BY fecha_hora DESC LIMIT 5;"
+# Stock del producto 10 en su almacen
+.\demo.ps1 sql tarija "SELECT a.departamento_id, i.id_producto, i.stock_actual FROM inventario i JOIN almacenes a USING (id_almacen) WHERE i.id_producto = 10;"
+
+# 3) MODIFICAR su base de datos (permitido: es SU nodo)
+# Registrar una venta nueva (descuenta inventario); en la pagina de Sergio aparece al instante
+.\demo.ps1 venta tarija
+# Subir el stock del producto 10 en su almacen
+.\demo.ps1 sql tarija "UPDATE inventario SET stock_actual = stock_actual + 5 WHERE id_producto = 10 RETURNING id_almacen, stock_actual;"
+# Cambiar el telefono de un cliente de su nodo
+.\demo.ps1 sql tarija "UPDATE clientes_datos_generales SET telefono = '70000000' WHERE id_cliente = (SELECT min(id_cliente) FROM clientes_datos_generales) RETURNING id_cliente, razon_social, telefono;"
+
+# 4) Las REGLAS del sistema se cumplen aunque sea su nodo
+# Guardar una venta de La Paz en su nodo (DEBE dar error: fragmentacion, CHECK)
+.\demo.ps1 sql tarija "INSERT INTO ventas (departamento_id,id_cliente,id_empleado) VALUES ('LP',10000001,1);"
+# Cambiar un precio en su copia del catalogo (DEBE dar error: replica de solo lectura)
+.\demo.ps1 sql tarija "UPDATE productos_catalogo SET precio_unitario = 1 WHERE id_producto = 1;"
+```
+
+### Pruebas en el nodo de OTRO (solo puede ver, no modificar)
+
+```powershell
+# Consultar el nodo de otro: PERMITIDO (solo lectura)
+.\demo.ps1 sql beni "SELECT count(*) FROM ventas;"
+# Modificar el nodo de otro: PERMISO DENEGADO (queda registrado en La Paz)
+.\demo.ps1 sql beni "UPDATE inventario SET stock_actual = 0 WHERE id_producto = 10;"
+# Registrar una venta en el nodo de otro: PERMISO DENEGADO
+.\demo.ps1 venta beni
+# Apagar el nodo de otro: PERMISO DENEGADO
+.\demo.ps1 apagar beni
+```
+
+### Encender y apagar (su nodo; Sergio, todos)
+
+```powershell
+# Cada uno: apagar SU nodo -> en la pagina pasa a ambar (BD APAGADA)
+.\demo.ps1 apagar tarija
+# Con el nodo apagado, su consulta DEBE dar error (no hay base de datos)
+.\demo.ps1 sql tarija "SELECT count(*) FROM ventas;"
+# Encenderlo otra vez -> en la pagina vuelve a verde y la consulta funciona
+.\demo.ps1 encender tarija
+
+# Solo Sergio (central): apagar o encender el nodo de cualquiera, o todos
+.\demo.ps1 apagar tarija
+.\demo.ps1 encender todos
+```
+
+### Pruebas de caída (con todo el grupo conectado)
+
+| # | Quién | Qué hace | Qué debe verse |
+|---|---|---|---|
+| 1 | Sergio | `.\demo.ps1 sql lapaz "SELECT nodo_origen, count(*) FROM ventas_nacionales GROUP BY 1 ORDER BY 1;"` | Las ventas de todas las laptops con **una sola consulta** |
+| 2 | Brayan | Desconecta Tailscale | Beni en 🔴 **PC NO CONECTADA** en la página |
+| 3 | Brayan (sin red) | `.\demo.ps1 sql beni "SELECT count(*) FROM ventas;"` | Su nodo sigue funcionando (**autonomía local**) |
+| 4 | Sergio | `.\demo.ps1 sql lapaz "SELECT count(*) FROM ventas_nacionales_disponibles();"` | Aviso *Beni no disponible* y el total de los demás |
+| 5 | Sergio | `.\demo.ps1 catalogo 10 99.90` | Los nodos conectados reciben el precio; Beni no |
+| 6 | Brayan | Reconecta Tailscale | Beni en 🟢 y recibe el precio que se perdió (**consistencia eventual**) |
+| 7 | Sergio | `.\demo.ps1 apagar santacruz` | Santa Cruz en 🟠; Carlos consulta su nodo y le da error |
+| 8 | Sergio | `.\demo.ps1 encender santacruz` | Santa Cruz en 🟢; a Carlos le vuelve a funcionar |
+| 9 | Sergio | `.\demo.ps1 traspaso SC BE 10 5` | Traspaso 2PC entre la laptop de Carlos y la de Brayan |
+| 10 | Sergio + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan desconecta Tailscale | **ROLLBACK** automático en Santa Cruz |
+| 11 | Sergio | `.\demo.ps1 sql lapaz "SELECT fecha_hora, usuario, accion, resultado FROM accesos ORDER BY id_acceso DESC LIMIT 15;"` | La bitácora con todo lo que hizo cada uno, incluidos los PERMISO DENEGADO |
+
+> Las restricciones por usuario se cumplen usando `demo.ps1`. Si alguien entra directo con VS Code (SQLTools), pgAdmin o DBeaver, usa el usuario `postgres` y ahí no hay control por integrante. Para las pruebas usen siempre `demo.ps1`.
+
+
+---
+
 ## Reparto de áreas
 
 | # | Integrante | Área | Pruebas de la guía |
