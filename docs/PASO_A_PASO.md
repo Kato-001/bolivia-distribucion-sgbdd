@@ -16,7 +16,7 @@ Esta es la **única guía** del proyecto. Síguela en orden: primero se instala,
 Las explicaciones teóricas y las preguntas del ingeniero están en [PREGUNTAS_DEFENSA.md](PREGUNTAS_DEFENSA.md).
 
 ```
-   Laptop 1 - CENTRAL (Sergio)    Laptop 2 (Ana Carolina)         Laptop 6 (Roberto)
+   Laptop 1 - CENTRAL (Sergio)    Laptop 2 (Ana Carolina)         Laptop 6 (Brayan)
   ┌─────────────────────────┐    ┌──────────────────────┐       ┌──────────────────────┐
   │ nodo1_lapaz  :5431      │    │ nodo2_santacruz :5432│  ...  │ nodo6_beni     :5436 │
   │ página web   :8080      │    │ panel (agente) :8080 │       │ panel (agente) :8080 │
@@ -88,12 +88,12 @@ Solo entran los **trabajadores registrados** en el nodo central (La Paz, tabla `
 | Usuario | Integrante | Rol | Nodo / función | Clave inicial |
 |---|---|---|---|---|
 | `sergio` | Estaca Paco Sergio | **ADMIN** | **Central**: La Paz + página web. Enciende y apaga **todos** los nodos | `bolivia2026` |
-| `angelica` | Aguilera Malale Angelica Alejandra | OPERADOR | 1 - La Paz (cambia precios del catálogo) | `bolivia2026` |
+| `angelica` | Aguilera Malale Angelica Alejandra | OPERADOR | 5 - Oruro y Potosí | `bolivia2026` |
 | `ana` | Añez Moreno Ana Carolina | OPERADOR | 2 - Santa Cruz | `bolivia2026` |
 | `daniel` | Candia Garvizu Daniel Esteban | OPERADOR | 3 - Cochabamba | `bolivia2026` |
-| `annett` | Cruz Rojas Annett Alejandra | OPERADOR | 4 - Tarija y Chuquisaca | `bolivia2026` |
-| `brayan` | Lopez Rodriguez Brayan | OPERADOR | 5 - Oruro y Potosí | `bolivia2026` |
-| `roberto` | Torrez Escalante Roberto | OPERADOR | 6 - Beni y Pando | `bolivia2026` |
+| `annett` | Cruz Rojas Annett Alejandra | OPERADOR | 4 - Tarija y Chuquisaca (junto con Roberto) | `bolivia2026` |
+| `brayan` | Lopez Rodriguez Brayan | OPERADOR | 6 - Beni y Pando | `bolivia2026` |
+| `roberto` | Torrez Escalante Roberto | OPERADOR | 4 - Tarija y Chuquisaca | `bolivia2026` |
 | `carlos` | Villagra Siles Carlos Andres | COORDINADOR | Traspasos 2PC | `bolivia2026` |
 | `luis` | Vallejos Aquino Luis Miguel | ANALISTA | Consultas y auditoría | `bolivia2026` |
 | `admin` | Administrador del sistema | ADMIN | Respaldo | `admin123` |
@@ -135,10 +135,10 @@ Cada integrante corre **su nodo en su propia laptop**, y todas se conectan por u
 | 1 (**central**) | Sergio | La Paz + página web | `sergio` (ADMIN) |
 | 2 | Ana Carolina | Santa Cruz | `ana` |
 | 3 | Daniel | Cochabamba | `daniel` |
-| 4 | Annett | Tarija y Chuquisaca | `annett` |
-| 5 | Brayan | Oruro y Potosí | `brayan` |
-| 6 | Roberto | Beni y Pando | `roberto` |
-| 7, 8, 9 | Angelica, Carlos, Luis | Sin nodo: entran desde su laptop con su usuario | `angelica`, `carlos`, `luis` |
+| 4 | Torrez Escalante Roberto | Tarija y Chuquisaca | `roberto` |
+| 5 | Aguilera Malale Angelica Alejandra | Oruro y Potosí | `angelica` |
+| 6 | Lopez Rodriguez Brayan | Beni y Pando | `brayan` |
+| 7, 8, 9 | Annett, Carlos, Luis | Sin nodo propio: entran desde su laptop con su usuario | `annett`, `carlos`, `luis` |
 
 > Si hay menos laptops, una puede correr varios nodos: `.\demo.ps1 red-nodo tarija oruro` (en `red.env` esos nodos llevan la misma IP).
 
@@ -174,9 +174,9 @@ notepad red.env
 NODO1_HOST=100.101.1.1    # La Paz (Sergio)
 NODO2_HOST=100.101.1.2    # Santa Cruz (Ana Carolina)
 NODO3_HOST=100.101.1.3    # Cochabamba (Daniel)
-NODO4_HOST=100.101.1.4    # Tarija (Annett)
-NODO5_HOST=100.101.1.5    # Oruro (Brayan)
-NODO6_HOST=100.101.1.6    # Beni (Roberto)
+NODO4_HOST=100.101.1.4    # Tarija (Roberto)
+NODO5_HOST=100.101.1.5    # Oruro (Angelica)
+NODO6_HOST=100.101.1.6    # Beni (Brayan)
 ```
 Los puertos son fijos: La Paz 5431, Santa Cruz 5432 … Beni 5436 (5430 + número de nodo). `red.env` no se sube a GitHub.
 
@@ -191,9 +191,9 @@ En la laptop de **Sergio**:
 En la página, las demás bases de datos aparecen en **rojo: PC NO CONECTADA** (todavía no están en la VPN) o en **ámbar: BD APAGADA** (la laptop ya está conectada, pero su nodo no se encendió).
 
 ### Paso 3.6 — Cada compañero enciende SU nodo (la primera vez)
-Cada uno, en su laptop, con su usuario (ejemplo: Roberto):
+Cada uno, en su laptop, con su usuario (ejemplo: Brayan):
 ```powershell
-# Crea y enciende SOLO el nodo de Beni en esta laptop; pide usuario y clave: roberto
+# Crea y enciende SOLO el nodo de Beni en esta laptop; pide usuario y clave: brayan
 .\demo.ps1 red-nodo beni
 ```
 - En la página de Sergio, Beni pasa de ámbar a **verde: ACTIVA** (computadora conectada + base de datos encendida).
@@ -218,7 +218,7 @@ Se hace **con comandos** (para explicarle al ingeniero qué pasa); la página we
 |---|---|---|
 | **Central** (Sergio, ADMIN) | Encender o apagar **todos** los nodos, estén en su laptop o en la de un compañero | `.\demo.ps1 encender todos` · `.\demo.ps1 apagar todos` |
 | **Central** | Uno o varios nodos concretos | `.\demo.ps1 apagar beni` · `.\demo.ps1 encender beni oruro` |
-| **Cada compañero** (OPERADOR) | Solo **su** nodo | Roberto: `.\demo.ps1 encender beni` · `.\demo.ps1 apagar beni` |
+| **Cada compañero** (OPERADOR) | Solo **su** nodo | Brayan: `.\demo.ps1 encender beni` · `.\demo.ps1 apagar beni` |
 | Compañero con un nodo ajeno | Nada | `PERMISO DENEGADO ... Solo puede con su nodo` |
 
 **Cómo funciona:**
@@ -241,10 +241,10 @@ PS> .\demo.ps1 apagar todos
 ### Prueba para hacer juntos
 1. Todos con Tailscale **Connected** y Docker Desktop abierto. Sergio con la página abierta (`.\demo.ps1 panel`).
 2. **Sergio** apaga las 5 regionales (La Paz queda encendida porque ahí se verifica a los trabajadores): `.\demo.ps1 apagar santacruz cochabamba tarija oruro beni`. En la página, las 5 pasan a **ámbar BD APAGADA**: la computadora sigue conectada, pero su base de datos no.
-3. **Roberto:** `.\demo.ps1 encender beni` → Beni pasa a **verde** en la página de Sergio.
-4. **Roberto:** `.\demo.ps1 apagar santacruz` → `PERMISO DENEGADO` (no es su nodo).
+3. **Brayan:** `.\demo.ps1 encender beni` → Beni pasa a **verde** en la página de Sergio.
+4. **Brayan:** `.\demo.ps1 apagar santacruz` → `PERMISO DENEGADO` (no es su nodo).
 5. **Sergio:** `.\demo.ps1 encender todos` → las 6 en verde.
-6. **Roberto desconecta Tailscale** → Beni pasa a **rojo PC NO CONECTADA**. Lo vuelve a conectar → verde.
+6. **Brayan desconecta Tailscale** → Beni pasa a **rojo PC NO CONECTADA**. Lo vuelve a conectar → verde.
 7. Ver la bitácora: `.\demo.ps1 sql lapaz "SELECT fecha_hora, usuario, accion, resultado FROM accesos ORDER BY id_acceso DESC LIMIT 10;"`
 
 > Si la central dice `NO SE PUDO: no responde http://100.x.x.x:8080`: esa laptop no está en la VPN, tiene Docker cerrado o nunca ejecutó `red-nodo` (que deja su panel encendido). Si dice `corre en otra computadora`, el nodo nunca se creó en esa laptop: su dueño ejecuta una vez `.\demo.ps1 red-nodo <su nodo>`.
@@ -277,7 +277,7 @@ Cada base de datos muestra **dos cosas por separado**: la **computadora** (CONEC
 | **Registros por base de datos** | Barras con el total de registros de cada una |
 | **Tarjetas** | Responsable, computadora, base de datos y registros de cada tabla |
 | **Actividad en vivo** | Cada modificación (desde PowerShell, VS Code, pgAdmin o DBeaver), las últimas ventas del país y los eventos (`Computadora de Beni: CONECTADA`) |
-| **Conexiones activas** | Quién está conectado a cada nodo: replicación, consultas FDW, coordinador 2PC y trabajadores (`roberto@100.101.1.6`) |
+| **Conexiones activas** | Quién está conectado a cada nodo: replicación, consultas FDW, coordinador 2PC y trabajadores (`brayan@100.101.1.6`) |
 | **Transacción 2PC** | Traspaso normal o con caída del destino, con la salida en vivo |
 | **Registro de trabajadores** (ADMIN) y **Bitácora** (ADMIN y ANALISTA) | Alta, edición, IP permitida; últimos accesos |
 
@@ -823,12 +823,12 @@ Con las laptops conectadas por VPN, los pasos de caída se pueden hacer de verda
 | Qué mostrar | Quién | Qué hacer | Qué se ve |
 |---|---|---|---|
 | Replicación en vivo | Angelica o Sergio | `.\demo.ps1 catalogo 10 99.90` | En todos los monitores cambia PRECIO P10 |
-| Caída real de Beni | Roberto | Desconecta Tailscale | Beni en **rojo PC NO CONECTADA** en todas las pantallas |
-| Autonomía local | Roberto (sin red) | `.\demo.ps1 venta beni` | Beni sigue vendiendo en su laptop |
-| Consistencia eventual | Sergio | `.\demo.ps1 catalogo 10 5.00`, luego Roberto reconecta Tailscale | Beni recibe el precio y su réplica vuelve a "al dia" |
+| Caída real de Beni | Brayan | Desconecta Tailscale | Beni en **rojo PC NO CONECTADA** en todas las pantallas |
+| Autonomía local | Brayan (sin red) | `.\demo.ps1 venta beni` | Beni sigue vendiendo en su laptop |
+| Consistencia eventual | Sergio | `.\demo.ps1 catalogo 10 5.00`, luego Brayan reconecta Tailscale | Beni recibe el precio y su réplica vuelve a "al dia" |
 | Base de datos apagada | Sergio | `.\demo.ps1 apagar beni` y luego `.\demo.ps1 encender beni` | Beni en **ámbar BD APAGADA** y luego verde |
 | 2PC entre tres laptops | Carlos | `.\demo.ps1 traspaso SC BE 10 5` | Coordinador, Santa Cruz y Beni en laptops distintas |
-| Caída a mitad del 2PC | Carlos + Roberto | `.\demo.ps1 caida-traspaso`; en la pausa Roberto desconecta Tailscale | ROLLBACK automático en Santa Cruz |
+| Caída a mitad del 2PC | Carlos + Brayan | `.\demo.ps1 caida-traspaso`; en la pausa Brayan desconecta Tailscale | ROLLBACK automático en Santa Cruz |
 
 ### Guion corto de acceso y página web (2 minutos)
 1. *"No entra cualquiera."* → `.\demo.ps1 login intruso` → `ACCESO DENEGADO: Usuario no registrado`.
